@@ -151,6 +151,8 @@ export default function App() {
       {hud.phase === 'title' && (
         <TitleOverlay
           onFrame={frame => engineRef.current?.frameGuardian(frame)}
+          onRotate={angle => engineRef.current?.rotateGuardian(angle)}
+          onPreview={active => engineRef.current?.previewGuardian(active)}
           muted={hud.muted}
           onToggleMute={handleToggleMute}
           guardianId={guardianId}

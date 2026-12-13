@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createGuardianModel, type GuardianRig } from './guardianModel';
+import { poseGuardian, previewMotion, type GuardianPose } from './guardianMotion';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GUARDIANS, GuardianId } from './guardians';
 import {
@@ -50,7 +52,6 @@ import {
   createBossDroneModel,
   createCoinModel,
   createElevatedPlatformModel,
-  createGuardianModel,
   createMagnetPickupModel,
   createMathGateModel,
   createMultiplier2xPickupModel,
@@ -60,7 +61,6 @@ import {
   createPotionPickupModel,
   createShieldPickupModel,
   createTrainRampCarModel,
-  GuardianRig,
   MathGateVisual,
   ObstacleKind,
 } from './models3d';
@@ -300,23 +300,21 @@ export class RunnerEngine {
   private isGrounded = true;
   private jumpBufferTimer = 0;
   private slideTimer = 0;
+  private slideDepth = 0;
   private runCycle = 0;
-  private squashX = 1;
-  private squashY = 1;
   private rollLean = 0;
   private camBank = 0;
   private invulnerableTimer = 0;
   private laneHopTimer = 0;
   private celebrateTimer = 0;
-  private titleHopTimer = 0;
+  private showcaseTime = 0;
+  private showcaseYaw = 0;
+  private previewing = false;
+  private landingTime = 0;
+  private landingForce = 0;
   private stumbleTimer = 0;
-  private footstepAccum = 0;
-  private footstepSide: -1 | 1 = 1;
   private slideDustAccum = 0;
   private hoverTrailAccum = 0;
-  private propPitch = 0;
-  private propPitchVel = 0;
-  private blinkTimer = 2.4;
 
   // Juice, spawning & adaptive repetition
   private hitstopTimer = 0;
@@ -772,8 +770,7 @@ export class RunnerEngine {
       (partial.accessory && partial.accessory !== prevAccessory)
     ) {
       this.swapGuardianMesh(this.config.guardianId, this.config.accessory);
-      // Expressive title-screen preview celebration hop + sparkle burst!
-      this.titleHopTimer = 0.56;
+      this.showcaseTime = 0;
       const p = GUARDIANS[this.config.guardianId].palette;
       this.spawnParticles(1.35, 1.35, -0.4, p.accent, 18, 6.2);
       this.sfx.playCoin(2);
@@ -815,19 +812,20 @@ export class RunnerEngine {
     this.isGrounded = true;
     this.jumpBufferTimer = 0;
     this.slideTimer = 0;
-    this.squashX = 1;
-    this.squashY = 1;
+    this.slideDepth = 0;
+    this.runCycle = 0;
+    this.landingTime = 0;
+    this.previewing = false;
+    this.showcaseTime = 0;
+    this.showcaseYaw = 0;
     this.rollLean = 0;
     this.camBank = 0;
     this.invulnerableTimer = 0;
     this.laneHopTimer = 0;
     this.celebrateTimer = 0;
     this.stumbleTimer = 0;
-    this.footstepAccum = 0;
     this.slideDustAccum = 0;
     this.hoverTrailAccum = 0;
-    this.propPitch = 0;
-    this.propPitchVel = 0;
     this.hitstopTimer = 0;
     this.cameraTrauma = 0;
     this.hitFlash = 0;
@@ -1007,9 +1005,6 @@ export class RunnerEngine {
       this.rollLean = -delta * 0.36;
       this.camBank = delta * 0.032;
       this.laneHopTimer = 0.22;
-      this.squashX = 0.92;
-      this.squashY = 1.09;
-      this.propPitchVel -= 2.2;
       this.sfx.playLaneShift();
       if (this.isGrounded) {
         this.spawnParticles(
@@ -1028,8 +1023,6 @@ export class RunnerEngine {
     this.rollLean = delta * 0.44;
     this.camBank = -delta * 0.04;
     this.stumbleTimer = 0.24;
-    this.squashX = 0.84;
-    this.squashY = 1.12;
     this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.32);
     this.sfx.playSideBump();
     const edgeX = (laneToWorldX(this.lane) + laneToWorldX(blockedLane)) * 0.5;
@@ -1088,9 +1081,6 @@ export class RunnerEngine {
     this.slideTimer = 0;
     this.laneHopTimer = 0;
     this.jumpBufferTimer = 0;
-    this.squashX = 0.82;
-    this.squashY = 1.24;
-    this.propPitchVel -= 6.5;
     this.sfx.playJump();
     this.spawnParticles(this.playerX, this.playerY + 0.18, 0.1, 0xeaf6ff, 8, 3.8);
   }
@@ -1102,9 +1092,6 @@ export class RunnerEngine {
     }
     this.slideTimer = SLIDE_DURATION;
     this.laneHopTimer = 0;
-    this.squashX = 1.24;
-    this.squashY = 0.58;
-    this.propPitchVel += 5.2;
     this.sfx.playSlide();
     this.spawnParticles(this.playerX, this.playerY + 0.14, 0.2, 0xeaf6ff, 6, 3.6);
   }
@@ -1127,8 +1114,6 @@ export class RunnerEngine {
     if (res.activated) {
       this.stats = res.stats;
       this.sfx.playHoverboardActivate();
-      this.squashX = 1.15;
-      this.squashY = 0.85;
       this.showEventBanner('¡AERO-TABLA ACTIVADA!', 'Protección ante choques · 9s', 'boost');
       const p = GUARDIANS[this.config.guardianId].palette;
       this.spawnParticles(this.playerX, this.playerY + 0.35, 0, p.accent, 22, 7.6);
@@ -1782,20 +1767,10 @@ export class RunnerEngine {
     }
   }
 
-  private updateEyeBlink(dt: number): void {
-    this.blinkTimer -= dt;
-    if (this.blinkTimer <= 0) {
-      this.blinkTimer = 2.6 + Math.random() * 2.4;
-    }
-    const blinking = this.blinkTimer < 0.11;
-    this.guardianRig.eyesGroup.scale.y = blinking ? 0.12 : 1;
-  }
-
   private update(dt: number): void {
     if (this.phase === 'paused') return;
     this.elapsedTime += dt;
     this.updateAnimatedProps(dt);
-    this.updateEyeBlink(dt);
 
     if (this.feedbackTimer > 0) {
       this.feedbackTimer -= dt;
@@ -1870,79 +1845,32 @@ export class RunnerEngine {
     }
   }
 
+  public rotateGuardian(radians: number): void {
+    if (this.phase === 'title') this.showcaseYaw += radians;
+  }
+
+  public previewGuardian(active: boolean): void {
+    if (this.phase !== 'title') return;
+    this.previewing = active;
+    this.showcaseTime = 0;
+  }
+
   private updateTitleShowcase(dt: number): void {
-    const t = this.elapsedTime;
-    if (this.titleHopTimer > 0) {
-      this.titleHopTimer = Math.max(0, this.titleHopTimer - dt);
-    }
-    const hopY =
-      this.titleHopTimer > 0
-        ? Math.sin((this.titleHopTimer / 0.56) * Math.PI) * 0.72
-        : 0;
-    const hopSpin =
-      this.titleHopTimer > 0
-        ? (1 - this.titleHopTimer / 0.56) * Math.PI * 2
-        : 0;
-
-    this.guardianRig.root.position.set(1.35, 0.16 + hopY * 0.46, -0.4);
-    this.guardianRig.root.rotation.set(
-      0,
-      Math.PI - 0.20 + Math.sin(t * 1.15) * 0.12 + hopSpin,
-      0,
-    );
-    this.guardianRig.bodyGroup.visible = true;
-    this.guardianRig.bodyGroup.scale.set(1, 1, 1);
-    this.guardianRig.bodyGroup.rotation.set(0, 0, 0);
-    this.guardianRig.bodyGroup.position.y = Math.abs(Math.sin(t * 2.5)) * 0.12;
-
-    this.guardianRig.torsoGroup.rotation.set(
-      Math.sin(t * 2.5) * 0.04,
-      Math.sin(t * 1.4) * 0.09,
-      Math.cos(t * 1.4) * 0.03,
-    );
-    this.guardianRig.head.rotation.set(
-      Math.sin(t * 1.7) * 0.05,
-      Math.sin(t * 1.05) * 0.14,
-      Math.cos(t * 1.2) * 0.05,
-    );
-    this.guardianRig.headProp.rotation.set(
-      Math.sin(t * 3.2) * 0.12,
-      0,
-      Math.cos(t * 2.4) * 0.1,
-    );
-
-    this.guardianRig.leftArm.rotation.set(Math.sin(t * 2.5) * 0.28, 0, -0.24);
-    this.guardianRig.rightArm.rotation.set(
-      -0.45 + Math.sin(t * 4.2) * 0.22,
-      0,
-      0.48 + Math.cos(t * 4.2) * 0.14,
-    );
-    this.guardianRig.leftLeg.rotation.set(0, 0, 0);
-    this.guardianRig.rightLeg.rotation.set(0, 0, 0);
-
-    this.guardianRig.scarfTailL.rotation.set(
-      0.24 + Math.sin(t * 3.8) * 0.12,
-      Math.cos(t * 2.6) * 0.1,
-      0.1 + Math.sin(t * 3.1) * 0.08,
-    );
-    this.guardianRig.scarfTailR.rotation.set(
-      0.2 + Math.cos(t * 4.1) * 0.12,
-      -Math.sin(t * 2.8) * 0.1,
-      -0.08 + Math.cos(t * 3.3) * 0.08,
-    );
-
-    this.guardianRig.shieldMesh.visible = this.stats.shields > 0;
-    this.guardianRig.shieldMesh.rotation.set(Math.PI / 2 - 0.18, 0, t * 1.4);
-    this.guardianRig.potionAuraMesh.visible = false;
-    this.guardianRig.hoverboardGroup.visible = false;
-    this.guardianRig.feverAuraMesh.visible = false;
-
-    this.contactShadow.position.set(1.35, 0.17, -0.4);
-    this.contactShadow.scale.setScalar(Math.max(0.55, 1 - hopY * 0.3));
-
-    const distance = this.titleDistance;
-    this.camera.position.set(1.35 + Math.sin(t * 0.42) * 0.13, 1.38 + distance * 0.15, distance - 0.4);
-    this.camera.lookAt(1.35, 1.38, -0.4);
+    this.showcaseTime += dt;
+    const t = this.showcaseTime;
+    const greeting = t % 6.4;
+    const wave = THREE.MathUtils.smoothstep(Math.min(greeting,1.65-greeting),0,.36);
+    const pose: GuardianPose = this.previewing ? previewMotion(t) : {time: t, wave};
+    const rig = this.guardianRig;
+    const hop = pose.jump ? .29*pose.jump*(1-Math.pow((pose.verticalSpeed ?? 0)/JUMP_VELOCITY,2)) : 0;
+    rig.root.position.set(1.35, .16 + hop, -.4);
+    rig.root.rotation.set(0, Math.PI - .24 + this.showcaseYaw, 0);
+    poseGuardian(rig, pose);
+    rig.shieldMesh.visible = rig.potionAuraMesh.visible = rig.feverAuraMesh.visible = false;
+    this.contactShadow.position.set(1.35, .17, -.4);
+    this.contactShadow.scale.setScalar(1 - hop*.7);
+    this.camera.position.set(1.35, 1.42 + this.titleDistance*.15, this.titleDistance - .4);
+    this.camera.lookAt(1.35, 1.42, -.4);
   }
 
   private titleDistance = 5;
@@ -1954,7 +1882,7 @@ export class RunnerEngine {
     const w = this.mountEl.clientWidth, h = this.mountEl.clientHeight;
     if (!w || !h) return;
     const size = Math.max(100, Math.min(rect.height, rect.width));
-    this.titleDistance = 3.04 * h / (2 * size * Math.tan(THREE.MathUtils.degToRad(29)));
+    this.titleDistance = 3.14 * h / (2 * size * Math.tan(THREE.MathUtils.degToRad(29)));
     this.camera.fov = 58;
     this.camera.setViewOffset(w, h, (w - rect.width) / 2 - rect.left, (h - rect.height) / 2 - rect.top, w, h);
   }
@@ -2093,6 +2021,8 @@ export class RunnerEngine {
     if (this.celebrateTimer > 0) this.celebrateTimer = Math.max(0, this.celebrateTimer - dt);
     if (this.stumbleTimer > 0) this.stumbleTimer = Math.max(0, this.stumbleTimer - dt);
 
+    this.landingTime = Math.max(0, this.landingTime - dt);
+
     // Compute live floor / ramp / elevated sky-deck surface height!
     const { surfaceY, activePlatform } = this.getSurfaceHeightAt(this.playerX);
     this.currentSurfaceY = surfaceY;
@@ -2134,11 +2064,10 @@ export class RunnerEngine {
       this.playerY += this.playerVy * dt;
       if (this.playerY <= surfaceY) {
         this.playerY = surfaceY;
+        this.landingForce = Math.min(1, Math.abs(this.playerVy)/JUMP_VELOCITY);
+        this.landingTime = .22;
         this.playerVy = 0;
         this.isGrounded = true;
-        this.squashX = 1.24;
-        this.squashY = 0.76;
-        this.propPitchVel += 6.2;
         this.spawnParticles(this.playerX, surfaceY + 0.12, 0.08, 0xeaf6ff, 7, 3.1);
         if (
           activePlatform &&
@@ -2159,163 +2088,39 @@ export class RunnerEngine {
       this.slideTimer = Math.max(0, this.slideTimer - dt);
     }
 
-    const isSliding = this.slideTimer > 0;
-    const desiredSqX = isSliding ? 1.16 : 1;
-    const desiredSqY = isSliding ? 0.56 : 1;
-    this.squashX = THREE.MathUtils.damp(this.squashX, desiredSqX, 13, dt);
-    this.squashY = THREE.MathUtils.damp(this.squashY, desiredSqY, 13, dt);
-
-    // Spring-damper follow-through for headProp
-    const speedNorm = THREE.MathUtils.clamp((this.stats.speed - 9) / 15, 0, 1);
-    const propTargetPitch = isSliding
-      ? 0.36
-      : !this.isGrounded
-        ? THREE.MathUtils.clamp(-this.playerVy * 0.032, -0.34, 0.34)
-        : 0.1 + speedNorm * 0.12;
-    const springForce =
-      (propTargetPitch - this.propPitch) * 68 - this.propPitchVel * 9.5;
-    this.propPitchVel += springForce * dt;
-    this.propPitch = THREE.MathUtils.clamp(
-      this.propPitch + this.propPitchVel * dt,
-      -0.48,
-      0.55,
-    );
-
-    // Distance-synced stride
-    this.runCycle += stepDist * 1.48;
-    const swing = Math.sin(this.runCycle);
-    const bounce =
-      this.isGrounded && !isSliding ? Math.abs(Math.cos(this.runCycle)) * 0.14 : 0;
-
-    const hopLift =
-      this.isGrounded && !isSliding && this.laneHopTimer > 0
-        ? Math.sin((this.laneHopTimer / 0.22) * Math.PI) * 0.42
-        : 0;
-    const celebrateLift =
-      this.isGrounded && this.celebrateTimer > 0
-        ? Math.sin((this.celebrateTimer / 0.54) * Math.PI) * 0.38
-        : 0;
-    const visualY = this.playerY + hopLift + celebrateLift;
-
-    // Footstep dust puffs & slide sparks
-    if (this.isGrounded && !isSliding) {
-      this.footstepAccum += stepDist;
-      if (this.footstepAccum >= 2.35) {
-        this.footstepAccum = 0;
-        this.footstepSide = this.footstepSide === 1 ? -1 : 1;
-        this.spawnParticles(
-          this.playerX + this.footstepSide * 0.22,
-          this.playerY + 0.08,
-          0.26,
-          0xf2f7ff,
-          2,
-          2.0,
-        );
-      }
-    } else if (this.isGrounded && isSliding) {
-      this.slideDustAccum += dt;
-      if (this.slideDustAccum >= 0.065) {
-        this.slideDustAccum = 0;
-        this.spawnParticles(this.playerX, this.playerY + 0.08, 0.35, 0xffe48a, 2, 2.4);
-      }
-    }
-
-    this.guardianRig.root.position.set(this.playerX, visualY, 0);
-    this.guardianRig.root.rotation.set(
-      0,
-      THREE.MathUtils.clamp(-lateralVel * 0.022, -0.22, 0.22),
-      this.rollLean,
-    );
-
-    const celebrateSpin =
-      this.celebrateTimer > 0
-        ? (1 - this.celebrateTimer / 0.54) * Math.PI * 2
-        : 0;
-    this.guardianRig.bodyGroup.rotation.set(0, celebrateSpin, 0);
-    this.guardianRig.bodyGroup.scale.set(this.squashX, this.squashY, 1);
-    this.guardianRig.bodyGroup.position.y = bounce;
-
-    const stumbleRecoil =
-      this.stumbleTimer > 0
-        ? Math.sin((this.stumbleTimer / 0.34) * Math.PI) * 0.42
-        : 0;
-
     const isSurfing = this.stats.hoverboardRemaining > 0;
-    const surfLift = isSurfing ? 0.24 + Math.sin(this.elapsedTime * 7) * 0.05 : 0;
+    const pace = THREE.MathUtils.clamp((this.stats.speed - 8)/17, 0, 1);
+    const previousStep = Math.floor(this.runCycle*2);
+    this.runCycle += dt*(1.97 + 1.18*pace);
+    const step = Math.floor(this.runCycle*2);
+    // Keep an extended slide low even when the player presses down again.
+    const slideTarget = Math.min(1, this.slideTimer / .1);
+    this.slideDepth += THREE.MathUtils.clamp(slideTarget - this.slideDepth, -dt*10, dt*10);
+    const slide = THREE.MathUtils.smoothstep(this.slideDepth, 0, 1);
+    const jump = this.isGrounded ? 0 : THREE.MathUtils.smoothstep(this.playerY - surfaceY, 0, .91);
+    const land = this.isGrounded ? this.landingForce*Math.sin(this.landingTime/.22*Math.PI) : 0;
+    const cheer = Math.sin(this.celebrateTimer/.54*Math.PI);
+    const hop = Math.sin(this.laneHopTimer/.22*Math.PI);
+    const visualY = this.playerY + (this.isGrounded ? (1-slide)*(.135*hop + .083*cheer) : 0);
+    const rig = this.guardianRig;
+    rig.root.position.set(this.playerX, visualY, 0);
+    rig.root.rotation.set(0, THREE.MathUtils.clamp(-lateralVel*.024, -.29, .29), this.rollLean);
+    poseGuardian(rig, {
+      time: this.runTime, stride: this.runCycle, run: 1, pace,
+      lean: this.rollLean, jump, verticalSpeed: this.playerVy, land, slide, board: isSurfing, cheer,
+      stumble: Math.sin(Math.PI*this.stumbleTimer/.4),
+    });
 
-    if (this.celebrateTimer > 0.08) {
-      this.guardianRig.torsoGroup.rotation.set(-0.08, 0, 0);
-      this.guardianRig.head.rotation.set(-0.1, 0, 0);
-      this.guardianRig.leftArm.rotation.set(-1.35, 0, 0.45);
-      this.guardianRig.rightArm.rotation.set(-1.35, 0, -0.45);
-      this.guardianRig.leftLeg.rotation.set(0.35, 0, 0);
-      this.guardianRig.rightLeg.rotation.set(-0.35, 0, 0);
-    } else if (isSliding) {
-      this.guardianRig.torsoGroup.rotation.set(-0.56 + stumbleRecoil, 0, 0);
-      this.guardianRig.head.rotation.set(0.38, 0, 0);
-      this.guardianRig.leftArm.rotation.set(0.82, 0, 0.34);
-      this.guardianRig.rightArm.rotation.set(0.82, 0, -0.34);
-      this.guardianRig.leftLeg.rotation.set(-0.68, 0, 0);
-      this.guardianRig.rightLeg.rotation.set(0.55, 0, 0);
-    } else if (isSurfing) {
-      // Stylish Subway Surfers Hoverboard surfing stance!
-      this.guardianRig.torsoGroup.rotation.set(-0.12 + stumbleRecoil, 0.46, 0.08);
-      this.guardianRig.head.rotation.set(0.05, -0.42, 0);
-      this.guardianRig.leftArm.rotation.set(-0.25, 0, 0.78);
-      this.guardianRig.rightArm.rotation.set(0.22, 0, -0.78);
-      this.guardianRig.leftLeg.rotation.set(0.24, 0, 0.16);
-      this.guardianRig.rightLeg.rotation.set(-0.24, 0, -0.16);
-    } else if (!this.isGrounded) {
-      const airPitch = THREE.MathUtils.clamp(this.playerVy * 0.025, -0.26, 0.24);
-      this.guardianRig.torsoGroup.rotation.set(-0.14 + airPitch + stumbleRecoil, 0, 0);
-      this.guardianRig.head.rotation.set(-airPitch * 0.5, 0, 0);
-      this.guardianRig.leftArm.rotation.set(-0.92, 0, 0.38);
-      this.guardianRig.rightArm.rotation.set(-0.92, 0, -0.38);
-      this.guardianRig.leftLeg.rotation.set(0.68, 0, 0);
-      this.guardianRig.rightLeg.rotation.set(-0.38, 0, 0);
-    } else {
-      this.guardianRig.torsoGroup.rotation.set(
-        -0.14 - speedNorm * 0.1 + stumbleRecoil,
-        swing * 0.15,
-        -swing * 0.04,
-      );
-      this.guardianRig.head.rotation.set(
-        0.09 + Math.abs(swing) * 0.04,
-        -swing * 0.07,
-        swing * 0.03,
-      );
-      this.guardianRig.leftLeg.rotation.set(swing * 0.96, 0, 0);
-      this.guardianRig.rightLeg.rotation.set(-swing * 0.96, 0, 0);
-      this.guardianRig.leftArm.rotation.set(-swing * 0.86, 0, 0.14);
-      this.guardianRig.rightArm.rotation.set(swing * 0.86, 0, -0.14);
+    // One puff per footfall, even if a frame skips over the contact point.
+    if (this.isGrounded && !isSurfing && !this.slideTimer && !this.laneHopTimer && step !== previousStep) {
+      this.spawnParticles(this.playerX + (step%2 ? .165 : -.165), this.playerY+.06, -.09, 0xf2f7ff, 2, 2);
+    } else if (this.isGrounded && this.slideTimer && !isSurfing) {
+      this.slideDustAccum += dt;
+      if (this.slideDustAccum >= .065) {
+        this.slideDustAccum = 0;
+        this.spawnParticles(this.playerX, this.playerY+.08, .35, 0xffe48a, 2, 2.4);
+      }
     }
-
-    this.guardianRig.bodyGroup.position.y = (isSurfing ? 0 : bounce) + surfLift;
-
-    this.guardianRig.headProp.rotation.set(
-      this.propPitch,
-      0,
-      THREE.MathUtils.clamp(-lateralVel * 0.035, -0.26, 0.26),
-    );
-    this.guardianRig.accessory.rotation.x = 0.08 + Math.abs(swing) * 0.12;
-    const flutterFreq = 10 + speedNorm * 8;
-    const scarfBaseLift = 0.36 + speedNorm * 0.32 + (isSliding ? 0.25 : 0);
-    const scarfSideLag = THREE.MathUtils.clamp(-lateralVel * 0.045, -0.42, 0.42);
-    this.guardianRig.scarfTailL.rotation.set(
-      scarfBaseLift + Math.sin(this.elapsedTime * flutterFreq) * 0.24,
-      scarfSideLag,
-      0.14 + Math.cos(this.elapsedTime * flutterFreq * 0.85) * 0.14,
-    );
-    this.guardianRig.scarfTailR.rotation.set(
-      scarfBaseLift + Math.cos(this.elapsedTime * flutterFreq * 1.08) * 0.24,
-      scarfSideLag,
-      -0.14 + Math.sin(this.elapsedTime * flutterFreq * 0.92) * 0.14,
-    );
-
-    const blinkVisible =
-      this.invulnerableTimer <= 0 ||
-      Math.floor(this.invulnerableTimer * 18) % 2 === 0;
-    this.guardianRig.bodyGroup.visible = blinkVisible;
 
     this.guardianRig.shieldMesh.visible = this.stats.shields > 0;
     this.guardianRig.shieldMesh.rotation.set(
@@ -2326,10 +2131,7 @@ export class RunnerEngine {
     this.guardianRig.potionAuraMesh.rotation.z += dt * 4.5;
 
     // Aero-Tabla & Knowledge Fever visual effects + jet trails!
-    this.guardianRig.hoverboardGroup.visible = isSurfing;
     if (isSurfing) {
-      this.guardianRig.hoverboardGroup.position.y = surfLift * 0.45;
-      this.guardianRig.hoverboardGroup.rotation.z = this.rollLean * 0.8;
       this.hoverTrailAccum += dt;
       if (this.hoverTrailAccum >= 0.055) {
         this.hoverTrailAccum = 0;
@@ -2438,8 +2240,6 @@ export class RunnerEngine {
           this.isGrounded = false;
           this.playerVy = 21.5;
           this.slideTimer = 0;
-          this.squashX = 0.78;
-          this.squashY = 1.32;
           this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.25);
           this.stats = applyBoostPad(this.stats);
           this.sfx.playBoostPad();
@@ -2918,9 +2718,6 @@ export class RunnerEngine {
 
           this.triggerMissionToastIfCompleted(res.missionJustCompleted);
           this.celebrateTimer = 0.54;
-          this.squashX = 0.88;
-          this.squashY = 1.18;
-          this.propPitchVel -= 5.5;
           this.spawnParticles(this.playerX, this.playerY + 1.9, 0, 0xffe066, 24, 8.4);
           this.spawnParticles(this.playerX, this.playerY + 1.5, 0, 0x45f59e, 12, 6.4);
         } else {

@@ -14,7 +14,7 @@ import {
   PersistedProgress,
   RunStats,
 } from '../game/rules';
-import { GuardianAvatarSvg } from './GameSvgIcons';
+import { GuardianPortrait } from './GuardianPortrait';
 
 interface PauseModalProps {
   guardianId: GuardianId;
@@ -43,7 +43,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
         className="w-full max-w-[395px] max-h-[92dvh] overflow-y-auto rounded-2xl border-2 border-[#6d8cc9] bg-[#122244] p-5 sm:p-6 shadow-[0_22px_54px_rgba(3,8,20,0.8)]"
       >
         <div className="flex items-center gap-3 mb-4">
-          <GuardianAvatarSvg id={guardianId} className="w-12 h-12 shrink-0" />
+          <GuardianPortrait id={guardianId} className="w-12 h-12 shrink-0" />
           <div>
             <h2
               id="pause-title"
@@ -180,7 +180,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
         className="w-full max-w-[446px] max-h-[92dvh] overflow-y-auto rounded-2xl border-2 border-[#7292d1] bg-[#122244] p-5 sm:p-6 shadow-[0_24px_60px_rgba(3,8,20,0.85)]"
       >
         <div className="flex items-center gap-3 mb-3.5">
-          <GuardianAvatarSvg id={guardianId} className="w-13 h-13 shrink-0" />
+          <GuardianPortrait id={guardianId} className="w-13 h-13 shrink-0" />
           <div>
             <h2
               id="gameover-title"
