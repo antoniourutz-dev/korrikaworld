@@ -37,6 +37,7 @@ import {
   LaneIndex,
   laneToWorldX,
   loadProgress,
+  nearPortal,
   PersistedProgress,
   RunConfig,
   RunStats,
@@ -111,6 +112,7 @@ export interface BossHudState {
 
 export interface HudSnapshot {
   phase: GamePhase;
+  lane: LaneIndex;
   guardianId: GuardianId;
   stats: RunStats;
   progress: PersistedProgress;
@@ -182,6 +184,7 @@ interface PhasePortalEntity {
 
 interface MathGateEntity {
   visual: MathGateVisual;
+  startDistance: number;
   question: PortalQuestion;
   z: number;
   resolved: boolean;
@@ -227,6 +230,9 @@ export class RunnerEngine {
   private scene!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
   private isSoftwareGl = false;
+  private stage = new THREE.Group();
+  private stageRing = new THREE.MeshBasicMaterial({ toneMapped: false });
+  private titleFrame?: DOMRect;
 
   private keyLight!: THREE.DirectionalLight;
   private hemiLight!: THREE.HemisphereLight;
@@ -318,11 +324,10 @@ export class RunnerEngine {
   private currentFov = 58;
   private elapsedTime = 0;
   private runTime = 0;
-  private distanceSinceGate = 0;
   private distanceSinceObstacle = 0;
   private distanceSincePlatform = 0;
   private distanceSinceBoostPad = 0;
-  private nextGateInterval = 42;
+  private nextGateInterval = 64;
   private gatesSpawnedCount = 0;
   private recentPrompts: string[] = [];
   private reviewQueue: PortalQuestion[] = [];
@@ -392,12 +397,12 @@ export class RunnerEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 0.88;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2),
     );
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const w = Math.max(1, this.mountEl.clientWidth || window.innerWidth);
     const h = Math.max(1, this.mountEl.clientHeight || window.innerHeight);
@@ -412,6 +417,7 @@ export class RunnerEngine {
     // Studio RoomEnvironment for glossy metallic coins, glass towers & glowing crystals
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.48;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(58, w / h, 0.2, 175);
@@ -455,6 +461,7 @@ export class RunnerEngine {
     );
     this.skyDomeMat = new THREE.MeshBasicMaterial({
       map: skyTex,
+      toneMapped: false,
       side: THREE.BackSide,
       fog: false,
       depthWrite: false,
@@ -548,17 +555,46 @@ export class RunnerEngine {
     this.contactShadow.rotation.x = -Math.PI / 2;
     this.contactShadow.position.set(0, 0.042, 0);
     this.scene.add(this.contactShadow);
+
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.02, 1.1, 0.15, 64),
+      new THREE.MeshStandardMaterial({ color: 0x182b59, metalness: 0.45 }),
+    );
+    base.position.y = 0.08;
+    this.stage.add(base);
+    for (const radius of [0.85, 1.03]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.022, 6, 64), this.stageRing);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = radius > 1 ? 0.11 : 0.16;
+      this.stage.add(ring);
+    }
+    this.stage.position.set(1.35, 0, -0.4);
+    this.scene.add(this.stage);
+  }
+
+  // Models own their geometry and materials. Shared atlas textures stay cached,
+  // while question labels and phase banners are disposed by their owners.
+  private retireModel(root: THREE.Object3D): void {
+    root.removeFromParent();
+    const resources = new Set<THREE.BufferGeometry | THREE.Material>();
+    root.traverse(node => {
+      if (node instanceof THREE.Mesh || node instanceof THREE.Sprite) {
+        if (node instanceof THREE.Mesh) resources.add(node.geometry);
+        for (const mat of [node.material].flat()) resources.add(mat);
+      }
+    });
+    resources.forEach(resource => resource.dispose());
   }
 
   private rebuildSceneryChunks(guardianId: GuardianId): void {
     for (const chunk of this.sceneryChunks) {
-      this.scene.remove(chunk.group);
+      this.retireModel(chunk.group);
     }
     this.sceneryChunks = [];
     this.animatedWorldProps = [];
 
     if (this.horizonGroup) {
-      this.scene.remove(this.horizonGroup);
+      this.retireModel(this.horizonGroup);
     }
     this.horizonGroup = createHorizonBackdrop(guardianId);
     this.scene.add(this.horizonGroup);
@@ -659,14 +695,17 @@ export class RunnerEngine {
     accessory: AccessoryId,
   ): void {
     if (this.guardianRig) {
-      this.scene.remove(this.guardianRig.root);
+      this.retireModel(this.guardianRig.root);
     }
     this.guardianRig = createGuardianModel(guardianId, accessory);
     this.guardianRig.root.position.set(this.playerX, this.playerY, 0);
     this.scene.add(this.guardianRig.root);
   }
 
+  private currentTheme?: GuardianId;
+
   private applyWorldTheme(guardianId: GuardianId): void {
+    this.currentTheme = guardianId;
     const cfg = GUARDIANS[guardianId];
     const p = cfg.palette;
     this.scene.background = new THREE.Color(p.skyHorizon);
@@ -684,6 +723,7 @@ export class RunnerEngine {
 
     this.sunDiscMat.color.setHex(p.sunHex);
     this.moteMat.color.setHex(p.accent);
+    this.stageRing.color.setHex(p.accent);
 
     // Calibrate warm/cool hemisphere fill per biome
     this.hemiLight.color.setHex(p.skyHorizon);
@@ -761,6 +801,11 @@ export class RunnerEngine {
 
   public startRun(): void {
     this.clearDynamicEntities();
+    this.stage.visible = false;
+    this.camera.clearViewOffset();
+    this.currentFov = this.camera.fov = 58;
+    this.camera.updateProjectionMatrix();
+    this.camera.position.set(0, 4.55, this.chaseDistance());
     this.runCount++;
     this.lane = 0;
     this.playerX = 0;
@@ -787,11 +832,10 @@ export class RunnerEngine {
     this.cameraTrauma = 0;
     this.hitFlash = 0;
     this.runTime = 0;
-    this.distanceSinceGate = 0;
     this.distanceSinceObstacle = 0;
     this.distanceSincePlatform = 0;
     this.distanceSinceBoostPad = 0;
-    this.nextGateInterval = 44;
+    this.nextGateInterval = this.config.speedPreset === 'entrenamiento' ? 56 : 64;
     this.gatesSpawnedCount = 0;
     this.recentPrompts = [];
     this.reviewQueue = [];
@@ -814,7 +858,7 @@ export class RunnerEngine {
     );
 
     // Ensure visual world & lighting start synced with activeWorldId
-    this.applyWorldTheme(this.stats.activeWorldId);
+    if (this.currentTheme !== this.stats.activeWorldId) this.applyWorldTheme(this.stats.activeWorldId);
     this.applyDistrictAtmosphere(0);
 
     // Inviting starter coin trail in center lane + starter Mystery Crate on left lane
@@ -831,8 +875,8 @@ export class RunnerEngine {
     this.spawnElevatedPlatform(1, -82);
 
     // Exciting starter Turbo Boost Pad in left lane + oncoming Metro Train in right lane further ahead!
-    this.spawnBoostPad(-1, -112);
-    this.spawnObstacle(1, 'tram', -142);
+    this.spawnBoostPad(-1, -86);
+    this.spawnObstacle(1, 'tram', -214);
 
     this.phase = 'playing';
     document.body.dataset.state = 'playing';
@@ -852,6 +896,7 @@ export class RunnerEngine {
 
   public pause(): void {
     if (this.phase !== 'playing') return;
+    this.touchTracking = false;
     this.phase = 'paused';
     document.body.dataset.state = 'paused';
     this.sfx.stopMusic();
@@ -879,12 +924,12 @@ export class RunnerEngine {
   public returnToTitle(): void {
     this.sfx.stopMusic();
     // Save any earned XP / solved progress if exiting mid-run (e.g. from Training Mode!)
-    if (this.stats.solvedCount > 0 || this.stats.distance > 30) {
+    if (this.phase === 'playing' || this.phase === 'paused') {
       this.progress = saveProgress(this.stats, this.progress);
     }
     this.clearDynamicEntities();
-    this.applyWorldTheme(this.config.guardianId);
-    this.applyDistrictAtmosphere(0);
+    if (this.currentTheme !== this.config.guardianId) this.applyWorldTheme(this.config.guardianId);
+    this.stage.visible = true;
     this.phase = 'title';
     document.body.dataset.state = 'title';
     this.lane = 0;
@@ -900,6 +945,7 @@ export class RunnerEngine {
       this.config.topicMode,
       this.config.difficulty,
     );
+    this.applyDistrictAtmosphere(0);
     this.laneHopTimer = 0;
     this.celebrateTimer = 0;
     this.stumbleTimer = 0;
@@ -924,11 +970,26 @@ export class RunnerEngine {
   public replayAudioCue(): void {
     if (this.phase !== 'playing') return;
     const gate = this.getNearestUpcomingGate();
-    if (!gate) return;
-    if (gate.question.audioCueNotes && gate.question.audioCueNotes.length > 0) {
-      this.sfx.playMelodyCue(gate.question.audioCueNotes);
-    } else if (gate.question.audioCueHz) {
-      this.sfx.playMusicalNote(gate.question.audioCueHz);
+    if (!gate || !(gate.question.audioCueNotes || gate.question.audioCueHz)) return;
+    gate.audioCuePlayed = true;
+    this.playQuestionAudio(gate.question);
+  }
+
+  public playQuestionAudio(question: PortalQuestion): void {
+    if (this.sfx.isMuted()) this.toggleMute();
+    if (question.audioCueNotes?.length) {
+      this.sfx.playMelodyCue(question.audioCueNotes);
+    } else if (question.audioCueHz) {
+      this.sfx.playMusicalNote(question.audioCueHz);
+    }
+  }
+
+  public chooseLane(target: LaneIndex): void {
+    if (this.phase !== 'playing' || !this.getNearestUpcomingGate()) return;
+    while (this.lane !== target) {
+      const from = this.lane;
+      this.shiftLane(target > from ? 1 : -1);
+      if (this.lane === from) break; // A solid obstacle blocks this path.
     }
   }
 
@@ -942,6 +1003,7 @@ export class RunnerEngine {
         return;
       }
       this.lane = next;
+      this.emitHud(true);
       this.rollLean = -delta * 0.36;
       this.camBank = delta * 0.032;
       this.laneHopTimer = 0.22;
@@ -1120,7 +1182,7 @@ export class RunnerEngine {
   private spawnBossEncounter(): void {
     if (this.bossActive) return;
     if (this.bossMesh) {
-      this.scene.remove(this.bossMesh);
+      this.retireModel(this.bossMesh);
     }
     const p = GUARDIANS[this.config.guardianId].palette;
     this.bossMesh = createBossDroneModel(p.accent);
@@ -1152,20 +1214,20 @@ export class RunnerEngine {
   }
 
   private clearDynamicEntities(): void {
-    for (const o of this.obstacles) this.scene.remove(o.group);
-    for (const pl of this.platforms) this.scene.remove(pl.group);
-    for (const bp of this.boostPads) this.scene.remove(bp.group);
-    for (const p of this.pickups) this.scene.remove(p.group);
+    for (const o of this.obstacles) this.retireModel(o.group);
+    for (const pl of this.platforms) this.retireModel(pl.group);
+    for (const bp of this.boostPads) this.retireModel(bp.group);
+    for (const p of this.pickups) this.retireModel(p.group);
     for (const pp of this.phasePortals) {
-      this.scene.remove(pp.group);
+      this.retireModel(pp.group);
       pp.bannerTex.dispose();
     }
     for (const g of this.mathGates) {
-      this.scene.remove(g.visual.group);
+      this.retireModel(g.visual.group);
       g.visual.textures.forEach((t) => t.dispose());
     }
     if (this.bossMesh) {
-      this.scene.remove(this.bossMesh);
+      this.retireModel(this.bossMesh);
       this.bossMesh = null;
     }
     this.bossActive = false;
@@ -1179,11 +1241,9 @@ export class RunnerEngine {
     this.mathGates = [];
   }
 
-  private isNearGate(z: number, margin: number = 17): boolean {
-    for (const gate of this.mathGates) {
-      if (Math.abs(gate.z - z) < margin) return true;
-    }
-    return false;
+  private isNearGate(z: number, margin = 17, speed = 1): boolean {
+    const gate = this.getNearestUpcomingGate();
+    return !!gate && nearPortal(z, gate.z, this.nextGateInterval, margin, speed);
   }
 
   private isOverlappingPlatform(z: number, margin: number = 8): boolean {
@@ -1351,7 +1411,7 @@ export class RunnerEngine {
   private spawnMathGate(z: number): void {
     const gateNum = this.gatesSpawnedCount++;
     // Every 5th educational gate summons a District Mega-Boss Drone encounter!
-    if (gateNum > 0 && gateNum % 5 === 0 && !this.bossActive) {
+    if ((gateNum + 1) % 5 === 0 && !this.bossActive) {
       this.spawnBossEncounter();
     }
     const question = generateQuestionForGuardian(
@@ -1377,6 +1437,7 @@ export class RunnerEngine {
     this.scene.add(visual.group);
     this.mathGates.push({
       visual,
+      startDistance: -z,
       question,
       z,
       resolved: false,
@@ -1395,7 +1456,7 @@ export class RunnerEngine {
     const lanes: LaneIndex[] = [-1, 0, 1];
 
     // Oncoming 3D Metro Train wave (solid moving train + optional hazard + clear escape lane!)
-    if (Math.random() < tramChance && !this.isNearGate(z, 26)) {
+    if (Math.random() < tramChance && !this.isNearGate(z - 12, 21, 1.48)) {
       const tramIdx = Math.floor(Math.random() * 3);
       const tramLane = lanes[tramIdx];
       this.spawnObstacle(tramLane, 'tram', z - 12);
@@ -1524,6 +1585,7 @@ export class RunnerEngine {
   private attachEvents(): void {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('blur', this.handleWindowBlur);
+    document.addEventListener('visibilitychange', this.handleVisibility);
     const canvas = this.renderer.domElement;
     canvas.addEventListener('touchstart', this.handleTouchStart, {
       passive: true,
@@ -1542,6 +1604,7 @@ export class RunnerEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    if (this.titleFrame) this.frameGuardian(this.titleFrame);
   }
 
   private handleContextLost = (e: Event): void => {
@@ -1550,11 +1613,18 @@ export class RunnerEngine {
 
   private handleWindowBlur = (): void => {
     this.touchTracking = false;
+    this.pause();
+  };
+
+  private handleVisibility = (): void => {
+    if (document.hidden) this.handleWindowBlur();
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
     if (e.repeat) return;
     const code = e.code;
+    if (document.querySelector('dialog[open]')) return;
+    if ((code === 'Enter' || code === 'Space') && e.target instanceof HTMLButtonElement) return;
 
     if (code === 'KeyM') {
       this.toggleMute();
@@ -1588,7 +1658,10 @@ export class RunnerEngine {
       return;
     }
 
-    if (code === 'ArrowLeft' || code === 'KeyA') {
+    if (/^(Digit|Numpad)[123]$/.test(code)) {
+      e.preventDefault();
+      this.chooseLane(clampLane(Number(code.slice(-1)) - 2));
+    } else if (code === 'ArrowLeft' || code === 'KeyA') {
       e.preventDefault();
       this.shiftLane(-1);
     } else if (code === 'ArrowRight' || code === 'KeyD') {
@@ -1653,7 +1726,7 @@ export class RunnerEngine {
         this.frameId = window.setTimeout(poll, 5);
       } else {
         if (sync) gl.deleteSync(sync);
-        this.frameId = window.setTimeout(cb, 80);
+        this.frameId = window.setTimeout(cb, 8);
       }
     };
     this.frameId = window.setTimeout(poll, 5);
@@ -1670,6 +1743,10 @@ export class RunnerEngine {
       this.lastNow = now;
       const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
+      if (this.phase === 'paused' || document.hidden) {
+        this.frameId = requestAnimationFrame(tick);
+        return;
+      }
       this.update(dt);
       this.renderer.render(this.scene, this.camera);
 
@@ -1715,6 +1792,7 @@ export class RunnerEngine {
   }
 
   private update(dt: number): void {
+    if (this.phase === 'paused') return;
     this.elapsedTime += dt;
     this.updateAnimatedProps(dt);
     this.updateEyeBlink(dt);
@@ -1771,7 +1849,7 @@ export class RunnerEngine {
       return;
     }
 
-    if (this.phase === 'paused' || this.phase === 'gameover') {
+    if (this.phase === 'gameover') {
       this.updateCamera(dt);
       return;
     }
@@ -1806,10 +1884,10 @@ export class RunnerEngine {
         ? (1 - this.titleHopTimer / 0.56) * Math.PI * 2
         : 0;
 
-    this.guardianRig.root.position.set(1.35, hopY, -0.4);
+    this.guardianRig.root.position.set(1.35, 0.16 + hopY * 0.46, -0.4);
     this.guardianRig.root.rotation.set(
       0,
-      Math.PI - 0.34 + Math.sin(t * 1.15) * 0.16 + hopSpin,
+      Math.PI - 0.20 + Math.sin(t * 1.15) * 0.12 + hopSpin,
       0,
     );
     this.guardianRig.bodyGroup.visible = true;
@@ -1833,11 +1911,11 @@ export class RunnerEngine {
       Math.cos(t * 2.4) * 0.1,
     );
 
-    this.guardianRig.leftArm.rotation.set(Math.sin(t * 2.5) * 0.28, 0, 0.18);
+    this.guardianRig.leftArm.rotation.set(Math.sin(t * 2.5) * 0.28, 0, -0.24);
     this.guardianRig.rightArm.rotation.set(
       -0.45 + Math.sin(t * 4.2) * 0.22,
       0,
-      -0.38 - Math.cos(t * 4.2) * 0.12,
+      0.48 + Math.cos(t * 4.2) * 0.14,
     );
     this.guardianRig.leftLeg.rotation.set(0, 0, 0);
     this.guardianRig.rightLeg.rotation.set(0, 0, 0);
@@ -1854,19 +1932,35 @@ export class RunnerEngine {
     );
 
     this.guardianRig.shieldMesh.visible = this.stats.shields > 0;
-    this.guardianRig.shieldMesh.rotation.z += dt * 1.4;
+    this.guardianRig.shieldMesh.rotation.set(Math.PI / 2 - 0.18, 0, t * 1.4);
     this.guardianRig.potionAuraMesh.visible = false;
     this.guardianRig.hoverboardGroup.visible = false;
     this.guardianRig.feverAuraMesh.visible = false;
 
-    this.contactShadow.position.set(1.35, 0.042, -0.4);
+    this.contactShadow.position.set(1.35, 0.17, -0.4);
     this.contactShadow.scale.setScalar(Math.max(0.55, 1 - hopY * 0.3));
 
-    const swayX = Math.sin(t * 0.42) * 0.55;
-    _camTargetPos.set(0.4 + swayX, 2.8, 5.5);
-    _camLookAt.set(0.75, 1.55, -8.5);
-    this.camera.position.lerp(_camTargetPos, 1 - Math.exp(-3.5 * dt));
-    this.camera.lookAt(_camLookAt);
+    const distance = this.titleDistance;
+    this.camera.position.set(1.35 + Math.sin(t * 0.42) * 0.13, 1.38 + distance * 0.15, distance - 0.4);
+    this.camera.lookAt(1.35, 1.38, -0.4);
+  }
+
+  private titleDistance = 5;
+
+  // Frame the actual space left by the menu, including compact and landscape layouts.
+  public frameGuardian(rect: DOMRect): void {
+    this.titleFrame = rect;
+    if (this.phase !== 'title') return;
+    const w = this.mountEl.clientWidth, h = this.mountEl.clientHeight;
+    if (!w || !h) return;
+    const size = Math.max(100, Math.min(rect.height, rect.width));
+    this.titleDistance = 3.04 * h / (2 * size * Math.tan(THREE.MathUtils.degToRad(29)));
+    this.camera.fov = 58;
+    this.camera.setViewOffset(w, h, (w - rect.width) / 2 - rect.left, (h - rect.height) / 2 - rect.top, w, h);
+  }
+
+  private chaseDistance(): number {
+    return 7.45 + THREE.MathUtils.clamp((0.85 - this.camera.aspect) * 6, 0, 3.3);
   }
 
   private updatePlaying(dt: number): void {
@@ -1928,7 +2022,11 @@ export class RunnerEngine {
       : 1.0;
     const potionBoost = this.stats.potionActiveRemaining > 0 ? 1.22 : 1.0;
     const feverBoost = this.stats.feverRemaining > 0 ? 1.12 : 1.0;
-    const targetSpeed = diff.baseSpeed * gateFactor * potionBoost * feverBoost;
+    const boostedSpeed = diff.baseSpeed * gateFactor * potionBoost * feverBoost;
+    // Leave time for the full melody and enough time to read longer prompts during boosts.
+    const targetSpeed = nearGate
+      ? Math.min(boostedSpeed, isAuditoryGate || activeGate.question.prompt.length > 14 ? 12 : 17)
+      : boostedSpeed;
     this.stats.speed = THREE.MathUtils.damp(this.stats.speed, targetSpeed, 4, dt);
 
     const stepDist = this.stats.speed * dt;
@@ -2220,7 +2318,9 @@ export class RunnerEngine {
     this.guardianRig.bodyGroup.visible = blinkVisible;
 
     this.guardianRig.shieldMesh.visible = this.stats.shields > 0;
-    this.guardianRig.shieldMesh.rotation.y += dt * 1.6;
+    this.guardianRig.shieldMesh.rotation.set(
+      Math.PI / 2 - 0.18, Math.sin(this.runTime * 3) * 0.22, this.runTime * 1.6,
+    );
     this.guardianRig.potionAuraMesh.visible =
       this.stats.potionActiveRemaining > 0;
     this.guardianRig.potionAuraMesh.rotation.z += dt * 4.5;
@@ -2257,13 +2357,6 @@ export class RunnerEngine {
     this.contactShadow.scale.setScalar(shadowScale);
 
     // Spawning cadence: Educational Gates, Elevated Sky-Decks, Turbo Boost Pads, and Obstacles
-    this.distanceSinceGate += stepDist;
-    if (this.distanceSinceGate >= this.nextGateInterval) {
-      this.distanceSinceGate = 0;
-      this.nextGateInterval = diff.gateIntervalMeters;
-      this.spawnMathGate(-72);
-    }
-
     this.distanceSincePlatform += stepDist;
     if (this.runTime > 4.5 && this.distanceSincePlatform >= 38) {
       this.distanceSincePlatform = 0;
@@ -2301,7 +2394,14 @@ export class RunnerEngine {
     this.updateBossDrone(dt);
     this.updatePickups(dt, stepDist);
     this.updateObstacles(dt, stepDist);
+    if (this.phase !== 'playing') return;
     this.updateMathGates(dt, stepDist);
+    // Wait for the previous result before choosing the topic, review and world.
+    if (this.phase === 'playing' && !this.getNearestUpcomingGate()) {
+      this.spawnMathGate(-this.nextGateInterval);
+      this.nextGateInterval = diff.gateIntervalMeters;
+      this.emitHud(true);
+    }
   }
 
   private updatePhasePortals(dt: number, stepDist: number): void {
@@ -2318,7 +2418,7 @@ export class RunnerEngine {
       }
 
       if (pp.z > 14) {
-        this.scene.remove(pp.group);
+        this.retireModel(pp.group);
         pp.bannerTex.dispose();
         this.phasePortals.splice(i, 1);
       }
@@ -2350,7 +2450,7 @@ export class RunnerEngine {
       }
 
       if (bp.z > 12) {
-        this.scene.remove(bp.group);
+        this.retireModel(bp.group);
         this.boostPads.splice(i, 1);
       }
     }
@@ -2372,7 +2472,7 @@ export class RunnerEngine {
       this.bossMesh.position.z -= dt * 20;
       this.bossMesh.rotation.y += dt * 10;
       if (this.bossFlyAwayTimer <= 0) {
-        this.scene.remove(this.bossMesh);
+        this.retireModel(this.bossMesh);
         this.bossMesh = null;
       }
     }
@@ -2386,7 +2486,7 @@ export class RunnerEngine {
 
       // Clean up platform once its back edge passes behind the camera
       if (pl.z - pl.deckLength > 14) {
-        this.scene.remove(pl.group);
+        this.retireModel(pl.group);
         this.platforms.splice(i, 1);
       }
     }
@@ -2519,7 +2619,7 @@ export class RunnerEngine {
       }
 
       if (p.z > 10 || p.collected) {
-        this.scene.remove(p.group);
+        this.retireModel(p.group);
         this.pickups.splice(i, 1);
       }
     }
@@ -2654,7 +2754,7 @@ export class RunnerEngine {
       }
 
       if (o.z - o.halfZ > 12) {
-        this.scene.remove(o.group);
+        this.retireModel(o.group);
         this.obstacles.splice(i, 1);
       }
     }
@@ -2676,7 +2776,7 @@ export class RunnerEngine {
       });
 
       // Play musical melody or note cue with generous clear lead-in distance!
-      if (!g.resolved && !g.audioCuePlayed && g.z > -48 && g.z < -2) {
+      if (!g.resolved && !g.audioCuePlayed && !this.sfx.isMuted() && g.z > -48 && g.z < -2) {
         if (g.question.audioCueNotes && g.question.audioCueNotes.length > 0) {
           g.audioCuePlayed = true;
           this.sfx.playMelodyCue(g.question.audioCueNotes);
@@ -2688,12 +2788,8 @@ export class RunnerEngine {
 
       if (!g.resolved && g.z >= -0.35) {
         g.resolved = true;
-        const chosenLane: LaneIndex =
-          this.playerX < -LANE_WIDTH * 0.5
-            ? -1
-            : this.playerX > LANE_WIDTH * 0.5
-              ? 1
-              : 0;
+        // A last-moment input counts even while the lateral animation is catching up.
+        const chosenLane = this.lane;
         const chosenValue = g.question.choices[chosenLane + 1];
         const isCorrect = chosenLane === g.question.correctLane;
 
@@ -2702,6 +2798,7 @@ export class RunnerEngine {
           this.config.guardianId,
           isCorrect,
           {
+            question: g.question,
             subject: g.question.subject,
             prompt: g.question.prompt,
             fullEquation: g.question.fullAnswerText,
@@ -2777,7 +2874,7 @@ export class RunnerEngine {
               // Clear immediate obstacles ahead so the world transition portal feels dramatic and fair
               for (let oi = this.obstacles.length - 1; oi >= 0; oi--) {
                 if (this.obstacles[oi].z > -54 && this.obstacles[oi].z < -1) {
-                  this.scene.remove(this.obstacles[oi].group);
+                  this.retireModel(this.obstacles[oi].group);
                   this.obstacles.splice(oi, 1);
                 }
               }
@@ -2856,11 +2953,10 @@ export class RunnerEngine {
           }
         }
 
-        this.emitHud(true);
       }
 
       if (g.z > 14) {
-        this.scene.remove(g.visual.group);
+        this.retireModel(g.visual.group);
         g.visual.textures.forEach((t) => t.dispose());
         this.mathGates.splice(i, 1);
       }
@@ -2913,7 +3009,7 @@ export class RunnerEngine {
     _camTargetPos.set(
       this.playerX * 0.46 + shakeX,
       4.55 + this.playerY * 0.65 + shakeY,
-      7.45,
+      this.chaseDistance(),
     );
     this.camera.position.lerp(_camTargetPos, 1 - Math.exp(-8.5 * dt));
 
@@ -2939,6 +3035,7 @@ export class RunnerEngine {
   }
 
   private triggerGameOver(): void {
+    if (this.phase !== 'playing') return;
     this.phase = 'gameover';
     document.body.dataset.state = 'gameover';
     this.sfx.stopMusic();
@@ -2964,11 +3061,12 @@ export class RunnerEngine {
     if (!force && this.disposed) return;
     const gate = this.getNearestUpcomingGate();
     const questionProgress = gate
-      ? THREE.MathUtils.clamp((gate.z + 78) / 78, 0, 1)
+      ? THREE.MathUtils.clamp(1 + gate.z / gate.startDistance, 0, 1)
       : 0;
 
     this.onHudUpdate({
       phase: this.phase,
+      lane: this.lane,
       guardianId: this.config.guardianId,
       stats: {
         ...this.stats,
@@ -3014,6 +3112,7 @@ export class RunnerEngine {
     clearTimeout(this.frameId);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('blur', this.handleWindowBlur);
+    document.removeEventListener('visibilitychange', this.handleVisibility);
     this.resizeObserver?.disconnect();
 
     const canvas = this.renderer.domElement;
@@ -3026,6 +3125,8 @@ export class RunnerEngine {
     this.roadBumpTex?.dispose();
     this.skyDomeMat?.map?.dispose();
     this.groundTex?.dispose();
+    this.scene.environment?.dispose();
+    this.retireModel(this.scene);
     this.renderer.dispose();
     if (canvas.parentElement === this.mountEl) {
       this.mountEl.removeChild(canvas);

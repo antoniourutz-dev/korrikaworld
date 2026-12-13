@@ -31,6 +31,7 @@ export default function App() {
     const progress = loadProgress();
     return {
       phase: 'title',
+      lane: 0,
       guardianId: 'ku',
       stats: createInitialRunStats('ku', progress.bestScore, 'normal', 0, 'aventura'),
       progress,
@@ -138,7 +139,7 @@ export default function App() {
   };
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-[#1e407a]">
+    <main className="relative w-screen h-dvh overflow-hidden bg-[#1e407a]">
       {/* Dedicated isolated WebGL canvas container */}
       <div
         ref={canvasMountRef}
@@ -149,6 +150,9 @@ export default function App() {
       {/* Game Shell Overlays */}
       {hud.phase === 'title' && (
         <TitleOverlay
+          onFrame={frame => engineRef.current?.frameGuardian(frame)}
+          muted={hud.muted}
+          onToggleMute={handleToggleMute}
           guardianId={guardianId}
           playMode={playMode}
           topicMode={topicMode}
@@ -172,7 +176,7 @@ export default function App() {
           onToggleMute={handleToggleMute}
           onToggleMusic={() => engineRef.current?.toggleMusic()}
           onPause={handlePause}
-          onRestart={handleStart}
+          onChooseLane={lane => engineRef.current?.chooseLane(lane)}
           onUsePotion={() => engineRef.current?.triggerPotion()}
           onTriggerHoverboard={() => engineRef.current?.triggerHoverboard()}
           onReplayAudio={() => engineRef.current?.replayAudioCue()}
@@ -196,6 +200,7 @@ export default function App() {
 
       {hud.phase === 'gameover' && (
         <GameOverModal
+          onListen={question => engineRef.current?.playQuestionAudio(question)}
           guardianId={hud.guardianId}
           stats={hud.stats}
           progress={hud.progress}

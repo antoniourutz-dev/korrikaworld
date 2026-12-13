@@ -1,6 +1,6 @@
 import { GUARDIANS, GuardianId } from './guardians';
 import { MathDifficulty } from './mathEngine';
-import { QuestionSubject, TopicMode } from './questionEngine';
+import { PortalQuestion, QuestionSubject, TopicMode } from './questionEngine';
 
 export type GamePhase = 'title' | 'playing' | 'paused' | 'gameover';
 export type GamePlayMode = 'aventura' | 'libre';
@@ -44,6 +44,7 @@ export interface RunMission {
 }
 
 export interface MissedEquation {
+  question?: PortalQuestion;
   subject?: QuestionSubject;
   prompt: string;
   fullEquation: string;
@@ -405,6 +406,13 @@ export function createInitialRunStats(
   };
 }
 
+/** Distances are measured along the road, including the closing speed of trams. */
+export function nearPortal(z: number, portalZ: number, spacing: number, margin: number, speed = 1): boolean {
+  const crossing = z / speed;
+  return Math.abs(crossing - portalZ) < margin ||
+    Math.abs(crossing - (portalZ - spacing)) < margin;
+}
+
 export function clampLane(lane: number): LaneIndex {
   if (lane <= -1) return -1;
   if (lane >= 1) return 1;
@@ -465,10 +473,8 @@ export function computeDifficultyParams(
     0.92,
     (0.42 + progress * 0.42) * preset.obstacleScale,
   );
-  const gateIntervalMeters =
-    speedPreset === 'entrenamiento'
-      ? 48
-      : Math.max(40, 52 - progress * 8);
+  // Reserve room for a hazard and a clear approach to each three-lane gate.
+  const gateIntervalMeters = speedPreset === 'entrenamiento' ? 56 : 64 + progress * 6;
   return {
     baseSpeed,
     obstacleSpawnChance,
@@ -1059,12 +1065,15 @@ export function saveSelectedAccessory(
   return next;
 }
 
+export function earnedXp(stats: Pick<RunStats, 'xpEarned' | 'distance'>): number {
+  return stats.xpEarned + Math.floor(stats.distance / 15);
+}
+
 export function saveProgress(
   stats: RunStats,
   prev: PersistedProgress,
 ): PersistedProgress {
-  const distanceXp = Math.floor(stats.distance / 15);
-  const xp = prev.xp + stats.xpEarned + distanceXp;
+  const xp = prev.xp + earnedXp(stats);
   const totalSolved = prev.totalSolved + stats.solvedCount;
   const next: PersistedProgress = {
     bestScore: Math.max(prev.bestScore, Math.round(stats.score)),

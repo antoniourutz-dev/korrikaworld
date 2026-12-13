@@ -1,0 +1,117 @@
+.race {
+  --edge:clamp(10px,2vw,24px);
+  --navy:#101f48f5;
+  position:absolute; inset:0; pointer-events:none; font-weight:800;
+  font-variant-numeric:tabular-nums; background:linear-gradient(#0b20505c,transparent 28%);
+}
+.race button { pointer-events:auto; touch-action:manipulation; font-weight:800 }
+.race button:active { transform:translateY(2px) }
+.race-stats,.race button,.task-card,.notifications>div,.race-meta div,.boosts span {
+  border-radius:16px; border:2px solid #799fdb; background:var(--navy);
+  box-shadow:0 4px 0 #0915358c,0 6px 12px #0e1b3826;
+}
+.race-stats,.race-menu,.powers,.steer,.race-meta,.boosts,.challenge {
+  position:absolute; display:flex; align-items:center; gap:8px;
+}
+.race-stats,.challenge,.race-menu { top:var(--edge) }
+.race-stats,.powers,.race-meta { left:var(--edge) }
+.race-menu,.boosts { right:var(--edge) }
+.race button,.health div,.race-stats span,.race-meta div,.boosts span,.phase-label,.prompt { display:flex; align-items:center; justify-content:center; gap:4px }
+.race-stats { line-height:1.15; padding:8px 12px; text-align:center }
+.health,.points { display:grid; gap:3px }
+.life { width:22px }
+.health small { color:#cee4ff; font-size:12px }
+.health b { color:#6deaff }
+.points { padding-left:12px; min-width:85px; border-left:1px solid #ffffff50; font-size:14px }
+.points b { color:#ffdf57; font:600 19px/1 var(--font-display) }
+.points span span { color:#7fffc1; margin-left:6px; gap:1px }
+.coin { width:17px }
+.race-menu button,.steer button { height:46px; width:46px }
+.race-menu [aria-pressed=false] { color:#aab5cd; background:#314060 }
+.race-meta { top:calc(var(--edge) + 77px); flex-direction:column; align-items:flex-start }
+.race-meta div,.boosts span { font-size:13px; padding:5px 11px; border-width:1px }
+.powers,.boosts { bottom: max(24px,env(safe-area-inset-bottom)) }
+.powers button { height:46px; min-width:96px; padding:0 10px; color:#88faff; border-color:currentColor }
+.powers button:disabled { color:#d5e0ff; border-color:#879ccb }
+.boosts { flex-direction:column; align-items:flex-end; color:#ffdf63 }
+.potion { width:26px }
+.race kbd { font:800 12px var(--font-body); border:1px solid; padding:0 4px; border-radius:5px; opacity:.82; margin:0 3px }
+.challenge { left:50%; transform:translateX(-50%); flex-direction:column; width:clamp(340px,40vw,494px); text-align:center; gap:10px }
+.task-card { width:100%; padding:8px 14px; border-width:3px }
+.phase-label { color:#a4eaff; font-size:14px; line-height:1.2 }
+.phase-label b { color:#ffb5be; margin-left:5px }
+.prompt { margin:2px 0 6px; gap:10px }
+.prompt strong { font:600 37px/1.1 var(--font-display) }
+.prompt .long { font-size:25px }
+.prompt button { width:42px; height:40px; color:#ffe575; border:1px solid; box-shadow:none; border-radius:11px; flex-shrink:0 }
+.hint { color:#ffe58f; font-size:13px; margin-bottom:5px; line-height:1.15 }
+.time-left { height:5px; background:#334775; border-radius:4px; overflow:hidden }
+.time-left i { display:block; height:100%; background:#63eaff; transform-origin:left; transition:transform .1s linear }
+.answers { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; width:100% }
+.answers button { min-height:51px; font:600 26px/1.05 var(--font-display); color:#fff; border-color:#aeceff; padding:4px; overflow-wrap:anywhere }
+.answers .word { font-size:17px }
+.answers button[aria-pressed=true] { color:#091736; background:#ffdb46; border-color:#fff8ba; box-shadow:0 4px #cc7610 }
+.notifications>div { padding:6px 14px; line-height:1.25; font-size:16px }
+.notifications .correct { background:#084639; border-color:#7affcd }
+.notifications .miss { background:#532a17; border-color:#ffbe72 }
+.notifications small { display:block }
+.steer { display:none; bottom:max(14px,env(safe-area-inset-bottom)); left:var(--edge); right:var(--edge) }
+.steer button { width:54px; height:54px; background:#102147da }
+.steer button:nth-child(3) { margin-left:auto }
+.steer button:last-child { color:#ffdb46; border-color:currentColor }
+@media (max-width:950px), (pointer:coarse) {
+  .steer { display:flex }
+  .powers,.boosts { bottom:calc(max(14px,env(safe-area-inset-bottom)) + 66px) }
+  .race kbd { display:none }
+  .powers button { min-width:74px; padding:0 5px; font-size:14px; height:42px }
+}
+@media (max-width:880px) and (min-height:541px) {
+  .challenge { width:min(440px,100% - 2 * var(--edge)); top:calc(var(--edge) + 62px); gap:8px }
+  .race-meta { display:none }
+  .race-stats { padding:5px 8px; gap:6px; height:52px }
+  .points { padding-left:6px; min-width:60px; font-size:12px }
+  .points b { font-size:16px }
+  .life { width:18px }
+  .race-menu { gap:5px; margin-top:4px }
+  .race-menu button { width:42px; height:42px; border-radius:14px }
+  .race-menu svg { width:20px }
+  .phase-label { font-size:12px }
+  .task-card { padding:5px 8px; border-width:2px }
+  .prompt strong { font-size:28px }
+  .prompt .long { font-size:20px }
+  .answers button { min-height:45px; font-size:22px; border-radius:13px }
+  .answers .word { font-size:16px }
+  .notifications>div { font-size:14px; padding:4px 10px }
+}
+@media (max-width:369px) {
+  .race-menu button { width:36px }
+  .race-stats { padding:4px; gap:3px }
+  .life { width:15px }
+  .health div,.race-stats span { gap:1px }
+  .points span span { margin-left:2px }
+  .points { font-size:11px }
+  .answers .word { font-size:14px }
+}
+@media (max-height:540px) and (orientation:landscape) {
+  .race { --edge:7px }
+  .race-meta,.race kbd,.notifications small { display:none }
+  .challenge { width:44%; gap:5px }
+  .task-card { padding:3px 6px; border-width:1px }
+  .prompt { margin:0 0 2px }
+  .prompt strong { font-size:22px }
+  .prompt .long { font-size:16px }
+  .prompt button { height:29px; width:34px }
+  .phase-label,.hint { font-size:11px }
+  .time-left { height:3px }
+  .answers button { min-height:35px; font-size:18px; border-radius:10px }
+  .answers .word { font-size:14px }
+  .race-stats { flex-direction:column; padding:5px; gap:3px }
+  .life { width:16px }
+  .points { border:0; padding:0; font-size:11px }
+  .points b { font-size:15px }
+  .race-menu button { width:38px; height:38px }
+  .race-menu { gap:4px }
+  .steer button { width:46px; height:46px }
+  .powers button { min-width:61px; height:36px; font-size:12px }
+  .notifications>div { padding:3px 6px; font-size:12px }
+}

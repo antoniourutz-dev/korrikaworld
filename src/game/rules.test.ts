@@ -27,6 +27,10 @@ import {
   computeLevelFromXp,
   createInitialRunStats,
   getUnlockedAccessories,
+  nearPortal,
+  earnedXp,
+  saveProgress,
+  loadProgress,
   PHASE_TARGET_SOLVES,
   POTION_MAX_CHARGE,
 } from './rules';
@@ -364,3 +368,33 @@ test('2x Multiplier Star doubles gate & coin score rewards while active', () => 
 });
 
 
+
+test('hazards leave the current and next portal clear, including moving trains', () => {
+  assert.ok(nearPortal(-58, -52, 64, 18));
+  assert.ok(nearPortal(-120, -52, 64, 18));
+  assert.ok(!nearPortal(-80, -52, 64, 18));
+  assert.ok(nearPortal(-90, -52, 64, 21, 1.48));
+  assert.ok(!nearPortal(-214, -52, 64, 21, 1.48));
+});
+
+test('the summary includes exactly the distance XP deposited in the profile', () => {
+  const initial = loadProgress();
+  const stats = { ...createInitialRunStats('ku', 0), xpEarned: 32, distance: 59.9 };
+  assert.equal(earnedXp(stats), 35);
+  assert.equal(saveProgress(stats, initial).xp - initial.xp, earnedXp(stats));
+  assert.equal(earnedXp({ ...stats, distance: 60 }), 36);
+});
+
+test('missed questions retain their choices for practice and do not award points', () => {
+  const stats = createInitialRunStats('bira', 0, 'entrenamiento');
+  const question = generateQuestionForGuardian('bira', 'gramatika', 'medio', 1, makeSeededRng(1));
+  const result = applyMathGateResult(stats, 'bira', false, {
+    question, prompt: question.prompt, subject: question.subject,
+    chosen: question.choices.find(label => label !== question.correctLabel)!,
+    correct: question.correctLabel, fullEquation: question.fullAnswerText,
+  });
+  assert.equal(result.stats.missedEquations[0].question, question);
+  assert.equal(result.stats.score, stats.score);
+  assert.equal(result.stats.lives, stats.lives);
+  assert.equal(stats.missedEquations.length, 0);
+});

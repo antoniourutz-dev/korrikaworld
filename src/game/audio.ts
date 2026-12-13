@@ -50,6 +50,7 @@ export class SoundEffects {
   public startMusic(biome: BiomeKind): void {
     this.currentBiome = biome;
     if (typeof window === 'undefined') return;
+    this.ensureContext();
     if (this.musicTimer !== null) return;
     this.musicStep = 0;
     this.musicTimer = window.setInterval(() => {

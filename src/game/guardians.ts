@@ -53,7 +53,7 @@ export const GUARDIANS: Record<GuardianId, GuardianConfig> = {
     biome: 'tech_city',
     zoneLabel: 'Avenida de los Circuitos',
     subject: 'Matemáticas',
-    bonusTitle: 'Escudo de Cuántico',
+    bonusTitle: 'Escudo cuántico',
     bonusDescription: 'Empieza cada carrera con 1 escudo protector frente a obstáculos físicos.',
     palette: {
       body: 0x5c73d6,

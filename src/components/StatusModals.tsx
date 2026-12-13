@@ -2,12 +2,14 @@ import React from 'react';
 import { CheckCircle2, Sparkles, Target } from 'lucide-react';
 import { GUARDIANS, GuardianId } from '../game/guardians';
 import {
+  PortalQuestion,
   QuestionSubject,
   SUBJECT_ACCENT_HEX,
   SUBJECT_LABELS,
 } from '../game/questionEngine';
 import {
   computeAccuracyPercent,
+  earnedXp,
   computeLevelFromXp,
   PersistedProgress,
   RunStats,
@@ -38,7 +40,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="pause-title"
-        className="w-full max-w-[395px] rounded-2xl border-2 border-[#6d8cc9] bg-[#122244] p-5 sm:p-6 shadow-[0_22px_54px_rgba(3,8,20,0.8)]"
+        className="w-full max-w-[395px] max-h-[92dvh] overflow-y-auto rounded-2xl border-2 border-[#6d8cc9] bg-[#122244] p-5 sm:p-6 shadow-[0_22px_54px_rgba(3,8,20,0.8)]"
       >
         <div className="flex items-center gap-3 mb-4">
           <GuardianAvatarSvg id={guardianId} className="w-12 h-12 shrink-0" />
@@ -75,7 +77,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           <div className="rounded-xl bg-[#0d1934] border border-[#2a4275] p-2.5 text-center">
             <div className="text-[11px] font-semibold text-[#96b2e6]">XP ganada</div>
             <div className="font-display text-lg font-bold text-[#7ad8ff] tabular-nums">
-              +{stats.xpEarned}
+              +{earnedXp(stats)}
             </div>
           </div>
         </div>
@@ -143,6 +145,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 };
 
 interface GameOverModalProps {
+  onListen: (question: PortalQuestion) => void;
   guardianId: GuardianId;
   stats: RunStats;
   progress: PersistedProgress;
@@ -153,6 +156,7 @@ interface GameOverModalProps {
 const SUBJECT_ORDER: QuestionSubject[] = ['math', 'music', 'euskara'];
 
 export const GameOverModal: React.FC<GameOverModalProps> = ({
+  onListen,
   guardianId,
   stats,
   progress,
@@ -173,7 +177,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="gameover-title"
-        className="w-full max-w-[446px] max-h-[92vh] overflow-y-auto rounded-2xl border-2 border-[#7292d1] bg-[#122244] p-5 sm:p-6 shadow-[0_24px_60px_rgba(3,8,20,0.85)]"
+        className="w-full max-w-[446px] max-h-[92dvh] overflow-y-auto rounded-2xl border-2 border-[#7292d1] bg-[#122244] p-5 sm:p-6 shadow-[0_24px_60px_rgba(3,8,20,0.85)]"
       >
         <div className="flex items-center gap-3 mb-3.5">
           <GuardianAvatarSvg id={guardianId} className="w-13 h-13 shrink-0" />
@@ -189,7 +193,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               {stats.playMode === 'aventura'
                 ? `Fase ${stats.phaseIndex + 1}/${stats.phaseTotal} (${stats.phasesCompleted} completadas) · `
                 : ''}
-              <span className="text-[#ffe27a] font-bold">+{stats.xpEarned} XP</span>
+              <span className="text-[#ffe27a] font-bold">+{earnedXp(stats)} XP</span>
             </p>
           </div>
         </div>
@@ -274,26 +278,8 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
           </div>
         )}
 
-        {/* Pedagogical Review of Missed Challenges (if any) */}
         {stats.missedEquations.length > 0 && (
-          <div className="mb-4 rounded-xl bg-[#0d1830] border border-[#324c82] p-3">
-            <div className="text-xs font-semibold text-[#b8d0fa] mb-1.5">
-              Repasa estas respuestas:
-            </div>
-            <ul className="space-y-1">
-              {stats.missedEquations.slice(0, 3).map((m, idx) => (
-                <li
-                  key={idx}
-                  className="flex items-center justify-between gap-2 text-xs text-[#e6f0ff] tabular-nums"
-                >
-                  <span className="text-[#ffd07d] truncate">{m.prompt}</span>
-                  <span className="font-display font-bold text-[#8ef5a8] shrink-0">
-                    {m.fullEquation}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <Practice mistakes={stats.missedEquations} onListen={onListen} />
         )}
 
         <div className="space-y-2.5">
@@ -323,3 +309,43 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
     </div>
   );
 };
+
+// A second attempt is for practice only. It never writes to the run or its rewards.
+function Practice({ mistakes, onListen }: {
+  mistakes: RunStats['missedEquations'];
+  onListen: GameOverModalProps['onListen'];
+}) {
+  const [index, setIndex] = React.useState(0);
+  const [choice, setChoice] = React.useState<string>();
+  const miss = mistakes[index];
+  const q = miss?.question;
+  const answered = choice !== undefined;
+  const correct = choice === String(miss?.correct);
+  return (
+    <section className="mb-4 rounded-xl bg-[#0d1830] border border-[#324c82] p-3 text-center text-sm" aria-label="Repaso sin tiempo">
+      {!miss ? <b className="text-green-300">¡Repaso terminado!</b> : <>
+        <div className="text-xs font-bold text-cyan-200">Repaso sin tiempo · {index + 1} de {mistakes.length}</div>
+        <div className="font-display font-semibold text-lg my-1">{miss.prompt}</div>
+        {(q?.audioCueHz || q?.audioCueNotes) && (
+          <button className="mb-2 underline text-cyan-200" onClick={() => onListen(q)}>Escuchar de nuevo</button>
+        )}
+        {q && <div className="grid grid-cols-3 gap-1">
+          {q.choices.map(label => <button key={label} disabled={answered}
+            onClick={() => setChoice(label)}
+            className={`rounded-lg min-h-11 p-1 font-bold wrap-anywhere ${answered && label === q.correctLabel
+              ? 'bg-green-800' : label === choice ? 'bg-red-900' : 'bg-[#21407a]'}`}>
+            {label}
+          </button>)}
+        </div>}
+        {(!q || answered) && <div role="status" className="mt-2">
+          <div className="font-bold">{correct ? '¡Bien! ' : 'Solución · '}{miss.fullEquation}</div>
+          <div className="text-xs text-[#b8d0fa]">En carrera elegiste «{miss.chosen}».</div>
+          <button className="mt-2 py-2 px-4 rounded-xl bg-[#2456bb] font-bold"
+            onClick={() => {setChoice(undefined); setIndex(index + 1);}}>
+            {index + 1 === mistakes.length ? 'Terminar repaso' : 'Siguiente reto'}
+          </button>
+        </div>}
+      </>}
+    </section>
+  );
+}
