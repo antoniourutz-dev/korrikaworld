@@ -1,5 +1,4 @@
 import React from 'react';
-import { GuardianId } from '../game/guardians';
 
 
 export const PotionVialSvg: React.FC<{
@@ -262,64 +261,3 @@ export const CoinSvg: React.FC<{ className?: string }> = ({
     />
   </svg>
 );
-
-export const GuardianAvatarSvg: React.FC<{
-  id: GuardianId;
-  className?: string;
-}> = ({ id, className = 'w-11 h-11' }) => {
-  if (id === 'ku') {
-    return (
-      <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-        <circle cx="24" cy="24" r="22" fill="#233259" stroke="#7D88CC" strokeWidth="2.5" />
-        {/* Ku mountain ears & hood */}
-        <polygon points="8,24 16,15 17,27" fill="#8D95C6" stroke="#141C33" strokeWidth="2" />
-        <polygon points="40,24 32,15 31,27" fill="#8D95C6" stroke="#141C33" strokeWidth="2" />
-        <path d="M13 26C13 15 18 9 24 9C30 9 35 15 35 26V36H13V26Z" fill="#5C6496" stroke="#141C33" strokeWidth="2.2" />
-        <ellipse cx="24" cy="28" rx="9.5" ry="7.5" fill="#DFE4F7" />
-        <circle cx="20.5" cy="27.5" r="2.2" fill="#172038" />
-        <circle cx="27.5" cy="27.5" r="2.2" fill="#172038" />
-        <polygon points="24,15 27,18.5 24,22 21,18.5" fill="#62D4FF" />
-      </svg>
-    );
-  }
-  if (id === 'kimu') {
-    return (
-      <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-        <circle cx="24" cy="24" r="22" fill="#1B3B2B" stroke="#7CB342" strokeWidth="2.5" />
-        {/* Kimu twin sprout */}
-        <path d="M24 14V8" stroke="#4B7D2C" strokeWidth="2.8" strokeLinecap="round" />
-        <ellipse cx="18.5" cy="10" rx="5" ry="2.6" transform="rotate(-24 18.5 10)" fill="#B8E55B" stroke="#14291E" strokeWidth="1.5" />
-        <ellipse cx="29.5" cy="10" rx="4.8" ry="2.5" transform="rotate(24 29.5 10)" fill="#7CB342" stroke="#14291E" strokeWidth="1.5" />
-        <path d="M13 26C13 17 18 13 24 13C30 13 35 17 35 26V36H13V26Z" fill="#4B7D2C" stroke="#14291E" strokeWidth="2.2" />
-        <ellipse cx="24" cy="28" rx="9.5" ry="7.5" fill="#F4EFD8" />
-        <circle cx="20.5" cy="27.5" r="2.2" fill="#1A291F" />
-        <circle cx="27.5" cy="27.5" r="2.2" fill="#1A291F" />
-      </svg>
-    );
-  }
-  if (id === 'doinu') {
-    return (
-      <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-        <circle cx="24" cy="24" r="22" fill="#3B251B" stroke="#E89D38" strokeWidth="2.5" />
-        {/* Doinu curved golden musical horns */}
-        <path d="M16 19C11 16 10 10 15 8" stroke="#FFD866" strokeWidth="3.5" strokeLinecap="round" fill="none" />
-        <path d="M32 19C37 16 38 10 33 8" stroke="#FFD866" strokeWidth="3.5" strokeLinecap="round" fill="none" />
-        <path d="M13 26C13 17 18 14 24 14C30 14 35 17 35 26V36H13V26Z" fill="#DF9432" stroke="#24150E" strokeWidth="2.2" />
-        <ellipse cx="24" cy="28" rx="9.5" ry="7.5" fill="#FFF2D6" />
-        <circle cx="20.5" cy="27.5" r="2.2" fill="#291910" />
-        <circle cx="27.5" cy="27.5" r="2.2" fill="#291910" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-      <circle cx="24" cy="24" r="22" fill="#153742" stroke="#2EB3A7" strokeWidth="2.5" />
-      {/* Bira turquoise river wave crest */}
-      <path d="M13 24C13 14 20 8 30 10C34 11 36 15 32 18C35 20 35 24 35 28V36H13V24Z" fill="#2EB3A7" stroke="#0F262E" strokeWidth="2.2" />
-      <path d="M22 11C26 10 30 12 31 15" stroke="#8EF5E8" strokeWidth="2.4" strokeLinecap="round" fill="none" />
-      <ellipse cx="23.5" cy="28" rx="9.5" ry="7.5" fill="#E8FAF8" />
-      <circle cx="20" cy="27.5" r="2.2" fill="#0E252D" />
-      <circle cx="27" cy="27.5" r="2.2" fill="#0E252D" />
-    </svg>
-  );
-};

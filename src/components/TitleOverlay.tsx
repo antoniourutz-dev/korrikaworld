@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Check, ChevronsRight, CircleHelp, Flag, Gauge, Lock, Map, Shirt, SlidersHorizontal,
+import { Check, ChevronsRight, CircleHelp, Flag, Gauge, Lock, Map, Play, Rotate3D, Shirt, Square, SlidersHorizontal,
   Star, Trophy, Volume2, VolumeX, X } from 'lucide-react';
 import { GUARDIANS, GUARDIAN_LIST, GuardianId } from '../game/guardians';
 import { MathDifficulty } from '../game/mathEngine';
@@ -13,7 +13,7 @@ import {
   PersistedProgress,
   SpeedPreset,
 } from '../game/rules';
-import { GuardianAvatarSvg } from './GameSvgIcons';
+import { GuardianPortrait } from './GuardianPortrait';
 
 interface TitleOverlayProps {
   guardianId: GuardianId;
@@ -32,6 +32,8 @@ interface TitleOverlayProps {
   muted: boolean;
   onToggleMute: () => void;
   onFrame: (frame: DOMRect) => void;
+  onRotate: (radians: number) => void;
+  onPreview: (active: boolean) => void;
   onStart: () => void;
 }
 
@@ -69,13 +71,15 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   onSelectDifficulty,
   onSelectSpeed,
   onSelectAccessory,
-  onFrame, onStart, muted, onToggleMute,
+  onFrame, onRotate, onPreview, onStart, muted, onToggleMute,
 }) => {
   const activeGuardian = GUARDIANS[guardianId];
   const topicSpec = getTopicOptionsForGuardian(guardianId);
   const adventurePlan = buildAdventurePlan(guardianId);
   const level = computeLevelFromXp(progress.xp);
   const stage = useRef<HTMLDivElement>(null);
+  const dragX = useRef(0);
+  const [preview, setPreview] = useState(false);
   React.useEffect(() => {
     const element = stage.current!;
     const observer = new ResizeObserver(() => onFrame(element.getBoundingClientRect()));
@@ -114,7 +118,33 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
         <span>KORRIKA</span><strong>WORLD</strong>
       </h1>
       <div className="showcase">
-        <div ref={stage} className="guardian-stage" />
+        <div ref={stage} className="guardian-stage">
+          <div className="turntable" aria-hidden="true"
+            onPointerDown={e => {
+              if (!e.isPrimary || e.button !== 0) return;
+              dragX.current = e.clientX;
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={e => {
+              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+              onRotate((e.clientX - dragX.current) * 2 * Math.PI / e.currentTarget.clientWidth);
+              dragX.current = e.clientX;
+            }} />
+          <button className="show-action rotate" title="Arrastra para girar o usa las flechas"
+            aria-label="Girar guardián" onClick={() => onRotate(Math.PI/2)}
+            onKeyDown={e => {
+              if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+              e.preventDefault();
+              onRotate((e.key === 'ArrowLeft' ? -1 : 1)*Math.PI/12);
+            }}>
+            <Rotate3D /> Girar
+          </button>
+          <button className="show-action preview" aria-pressed={preview}
+            onClick={() => { onPreview(!preview); setPreview(!preview); }}>
+            {preview ? <Square fill="currentColor" /> : <Play fill="currentColor" />}
+            {preview ? 'Parar' : 'Acción'}
+          </button>
+        </div>
         <div className="guardian-tag" aria-live="polite">
           <strong>{activeGuardian.name}</strong><span>{bonus}</span>
         </div>
@@ -126,7 +156,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
             <button key={g.id} aria-pressed={g.id === guardianId}
               style={{'--color': g.palette.cssPrimary, '--shine': g.palette.cssAccent} as React.CSSProperties}
               onClick={() => onSelectGuardian(g.id)}>
-              <GuardianAvatarSvg id={g.id} />
+              <GuardianPortrait id={g.id} />
               <b>{g.name}</b>
               <small>{GUARDIAN_SHORT_SUBJECT[g.id]}</small>
               {g.id === guardianId && <Check size={20} strokeWidth={4} />}
