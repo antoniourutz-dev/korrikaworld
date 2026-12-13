@@ -1,0 +1,6 @@
+{
+  "name": "IkasiGune Math Run",
+  "description": "Juego de carrera infinita en 3D con los guardianes de IkasiGune (Ku, Kimu, Doinu y Bira) para practicar matemáticas mientras corres.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
