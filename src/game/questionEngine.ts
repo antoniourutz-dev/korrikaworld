@@ -270,12 +270,16 @@ function computeSmartHint(
   if (subject === 'music') {
     if (category === 'notas') return 'Orden: DO · RE · MI · FA · SOL · LA · SI';
     if (category === 'ritmo') return 'Negra=1, Blanca=2, Redonda=4, 2 Corcheas=1';
-    return 'Escucha bien las notas (pulsa Q para repetir)';
+    if (prompt.includes('Melodía')) return 'Compara la primera nota con la última.';
+    return 'Distingue entre el instrumento, la intensidad y el tempo.';
   }
   if (category === 'gramatika') {
     if (prompt.includes('Non?')) return 'Non (dónde) termina en -an / -ean';
     if (prompt.includes('Nora?')) return 'Nora (a dónde) termina en -ra / -era';
     if (prompt.includes('Nondik?')) return 'Nondik (desde dónde) termina en -tik';
+    if (prompt.includes('pozik')) return 'Usa egon en plural para expresar cómo nos sentimos.';
+    if (prompt.startsWith('Nik')) return 'Fíjate en quién lee el libro y usa el auxiliar de ukan.';
+    if (prompt.includes('Ortografía')) return 'Busca la palabra que contiene h y tz.';
     return 'Ni naiz · Zu zara · Hura da · Gu gara';
   }
   if (category === 'esaldiak') return 'Piensa en saludos y números en euskera';

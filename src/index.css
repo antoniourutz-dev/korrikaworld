@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --font-display: 'Fredoka', ui-rounded, system-ui, sans-serif;
-  --font-body: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Fredoka Variable', ui-rounded, system-ui, sans-serif;
+  --font-body: 'Nunito Variable', ui-sans-serif, system-ui, sans-serif;
 }
 
 html,
@@ -14,7 +14,7 @@ body,
   padding: 0;
   overflow: hidden;
   font-family: var(--font-body);
-  touch-action: none;
+  touch-action: manipulation;
 }
 
 .font-display {
@@ -45,4 +45,164 @@ body,
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+canvas { touch-action: none }
+button { cursor: pointer; touch-action: manipulation }
+button:disabled { cursor: default }
+button:focus-visible { outline: 3px solid white; outline-offset: 3px }
+.lobby {
+  --ink: #0c1742;
+  --glass: #101f50f5;
+  --gold: #ffda44;
+  --gap: clamp(8px,1.8dvh,20px);
+  position: absolute; inset: 0;
+  display: grid;
+  padding: clamp(14px,3dvh,32px) 4vw 5dvh;
+  grid-template: auto 1fr auto 1fr / minmax(330px, min(39vw, 55dvh, 515px)) 1fr;
+  column-gap: 3vw;
+  background: linear-gradient(90deg, #081848ed, #0c2b64aa 32%, transparent 65%),
+    linear-gradient(#0d21538c, transparent 26%, transparent 63%, #09183fb8);
+  font-weight: 800;
+}
+.lobby-header,.profile,.record,.round,.go,.setup,.modes button,.guardian-tag,.options-sheet header,.choices,.lockers button,.lockers small {
+  display:flex; align-items:center; justify-content:center; gap:9px;
+}
+.lobby-header { grid-column:1/-1; gap:12px }
+.profile,.record,.round,.guardian-tag,.modes,.setup {
+  border:2px solid #90c6ff70; border-radius:17px; background:var(--glass);
+  box-shadow:0 4px 0 #081638a3, inset 0 2px #ffffff10;
+}
+.profile { margin-right:auto; padding:6px 15px; line-height:1.1; font-family:var(--font-display) }
+.profile small { display:inline; margin-left:12px; color:#bbdcff; font:800 12px var(--font-body) }
+.profile i { display:block; height:6px; margin-top:4px; background:#051136; border-radius:5px }
+.profile b { display:block; background:var(--gold); height:100%; border-radius:inherit }
+.record { padding:0 18px; height:46px }
+.round { width:46px; height:46px; border-radius:50% }
+.lobby button { transition:transform .16s, border-color .16s, filter .16s }
+@media (hover:hover) {
+  .lobby button:enabled:hover { transform:translateY(-2px); filter:brightness(1.13) }
+}
+.lobby button:enabled:active { transform:translateY(2px) }
+.game-logo {
+  grid-area: 2 / 1; text-align:center; font:700 min(8.7vw,10.7dvh,112px)/.8 var(--font-display);
+  transform:skew(-9deg) rotate(-5deg); letter-spacing:-.032em;
+  align-self:end; margin:2dvh 0 5dvh; isolation:isolate;
+}
+.game-logo small { display:flex; align-items:center; justify-content:center; gap:10px; font-size:.25em; color:#8ef7ff; letter-spacing:.11em; text-transform:uppercase; text-shadow:0 3px #0f2359; margin-bottom:.36em }
+.game-logo i { width:1.6em; height:.5em; background:repeating-linear-gradient(105deg, #62eaff 0 17%, transparent 17% 27%) }
+.game-logo span,.game-logo strong { display:block; paint-order:stroke fill; -webkit-text-stroke:.13em var(--ink); text-shadow:0 .06em #7dccff, 0 .11em var(--ink), 0 .15em var(--ink); color:white; }
+.game-logo strong { color:var(--gold); font-size:1.07em; text-shadow:0 .06em #ff8327, 0 .13em var(--ink), 0 .16em var(--ink), 0 .19em #50edff }
+.showcase { grid-area:2/2/-1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding-bottom:3dvh }
+.guardian-stage { width:100%; height:min(62dvh, 48vw); min-height:0 }
+.guardian-tag { padding:7px 21px; gap:16px; border-color:#93e5ff; border-radius:50px; margin-top:1dvh }
+.guardian-tag strong { font:700 26px var(--font-display); color:var(--gold) }
+.guardian-tag span { border-left:2px solid #8cc1ed6b; padding-left:16px }
+.lobby-options { grid-area:3/1; display:grid; gap:var(--gap); grid-template-columns:1fr 1fr }
+.pick-title,.guardians,.modes,.go,.setup { grid-column:1/-1 }
+.pick-title { font:600 clamp(17px,2.7dvh,24px) var(--font-display); text-align:center; text-shadow:0 2px 6px var(--ink) }
+.guardians { display:grid; grid-template-columns:repeat(4,1fr); gap:clamp(6px,1vw,12px); margin-bottom:5px }
+.guardians button {
+  position:relative; border: 2px solid #adcfff96; border-radius:20px;
+  background:linear-gradient(170deg, color-mix(in srgb,var(--color),white 16%),var(--color) 54%,#142351 55%);
+  box-shadow:0 5px #071438; padding:3px 0 7px;
+}
+.guardians button[aria-pressed=true] { border-color:#fff6a6; box-shadow:0 0 0 3px #ffbd23,0 7px #9f5114; background:linear-gradient(170deg,var(--shine), var(--color) 54%,#ffe151 55%); color:var(--ink) }
+.guardians button > svg:first-child { width: min(8dvh,6vw,78px); height:auto; margin:0 auto; filter: drop-shadow(0 3px 2px #0005) }
+.guardians circle:first-child { fill:none; stroke:none }
+.guardians b,.guardians small { display:block; line-height:1.12 }
+.guardians b { font:600 clamp(17px,2.5dvh,24px)/1.1 var(--font-display) }
+.guardians small { font-size:clamp(11px,1.6dvh,14px) }
+.guardians .lucide-check { position:absolute; right:-6px; top:-7px; color:var(--ink); padding:2px; background:var(--gold); border-radius:50% }
+.modes { display:flex; padding:4px }
+.modes button { flex:1; font:600 clamp(16px,2.3dvh,20px) var(--font-display); height:clamp(36px,5.2dvh,48px); border-radius:12px; color:#c1ddfc }
+.modes svg { width:20px }
+.modes [aria-pressed=true],.choices [aria-pressed=true],.lockers [aria-pressed=true] { background:#235dd8; color:white; box-shadow:inset 0 0 0 2px #70c4ff }
+.setup { min-height:40px; padding:4px 10px; line-height:1.1; font-size:15px; color:#dcf4ff; border-radius:14px }
+.setup svg { flex-shrink:0; color:#72edff }
+.go {
+  width:100%; border-radius:20px; border:3px solid #fff3ac; box-shadow:0 6px #d9770b,0 10px #09163880,inset 0 3px #fff9;
+  background:linear-gradient(#ffe957,#ffb91e); color:var(--ink); font:700 clamp(24px,4.4dvh,38px) var(--font-display);
+  min-height:clamp(54px,8.4dvh,80px); position:relative; overflow:hidden;
+}
+.go::before,.go::after { content:''; position:absolute; inset:0 auto 0 -12px; width:17%; transform:skew(-22deg); background:repeating-linear-gradient(90deg,#ff822758 0 20%, transparent 20% 32%) }
+.go::after { left:auto;right:-12px }
+.options-sheet { margin:auto; width:min(440px,94vw); max-height:92dvh; color:white; background:#101f48; border-radius:24px; border:2px solid #689aee; overscroll-behavior:contain }
+.options-sheet::backdrop { background:#051135bb; backdrop-filter:blur(5px) }
+.options-sheet > div { padding:20px }
+.options-sheet header { justify-content:space-between }
+.options-sheet h2,.options-sheet h3 { font:600 25px var(--font-display) }
+.options-sheet h3 { color:#7beaff; font-size:18px; margin:16px 0 5px }
+.options-sheet p { font-size:15px; font-weight:600; color:#d5e8ff }
+.options-sheet li { display:flex; justify-content:space-between; gap:6px; padding:5px 0; border-bottom:1px solid #ffffff24; font-size:13px }
+.options-sheet li span { text-align:right; color:#b5d5ff }
+.choices { gap:5px; margin:8px 0; flex-wrap:wrap }
+.choices button,.lockers button { flex:1; min-height:44px; padding:6px; border:1px solid #48629c; background-color:#203867; font-size:14px; border-radius:12px }
+.choices [aria-pressed=true],.lockers [aria-pressed=true] { background-color:#235dda }
+.lockers { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.lockers button { flex-direction:column; gap:0 }
+.lockers button:disabled { color:#bacce6; background:#152a50 }
+.options-sheet .go { font-size:23px; min-height:48px; margin:20px 0 8px }
+
+@media (max-aspect-ratio: 1/1), (max-width: 700px) and (min-height: 580px) {
+  .lobby { grid-template: auto auto 1fr auto / minmax(0,460px); justify-content:center; padding:1.5dvh 4vw max(3dvh,env(safe-area-inset-bottom)); background:linear-gradient(#0f255f8a,transparent 30%,transparent 42%,#071847d9 74%,#09183f); --gap:clamp(7px,1.4dvh,14px) }
+  .lobby-header { gap:7px }
+  .round { width:40px; height:40px }
+  .round svg { width:21px }
+  .record { display:none }
+  .profile { padding:4px 9px; font-size:15px; gap:4px }
+  .profile small { margin-left:6px; font-size:10px }
+  .game-logo { font-size:min(14.5vw,7.6dvh); margin:1.8dvh 0 1dvh }
+  .showcase { grid-area:3/1; min-height:0; padding:0 0 1.8dvh }
+  .guardian-stage { height:100%; flex:1 }
+  .guardian-tag { border-width:1px; font-size:13px; padding:4px 14px; gap:9px; margin:0 }
+  .guardian-tag strong { font-size:19px }
+  .guardian-tag span { padding-left:9px }
+  .lobby-options { grid-area:4/1 }
+  .pick-title { display:none }
+  .guardians button { border-radius:15px; padding:0 0 6px }
+  .guardians button > svg:first-child { width:min(14vw,6.6dvh) }
+  .guardians b { font-size:17px }
+  .guardians small { font-size:11px }
+  .modes { padding:3px }
+  .setup { font-size:13px }
+  .go { min-height:min(7dvh,68px); font-size:clamp(24px,3.8dvh,32px) }
+}
+@media (max-height:650px) and (orientation:landscape) {
+  .lobby { grid-template-columns:min(51vw,390px) 1fr; padding:10px 3vw 18px; --gap:7px; column-gap:2vw }
+  .lobby-header { gap:6px }
+  .round,.record { height:36px }
+  .round { width:36px }
+  .round svg { width:19px }
+  .profile { padding:3px 10px }
+  .game-logo { font-size:9dvh; margin:1dvh 0 3dvh }
+  .guardian-tag { padding:4px 10px; gap:6px; font-size:12px }
+  .guardian-tag strong { font-size:17px }
+  .guardian-tag span { padding-left:6px }
+  .pick-title { display:none }
+  .guardians button { padding:0 0 3px; border-radius:12px }
+  .guardians b { font-size:15px }
+  .guardians small { font-size:10px }
+  .modes { padding:2px }
+  .modes button,.setup { height:32px; min-height:32px; font-size:13px }
+  .go { min-height:40px; font-size:22px; border-radius:14px }
+  .go svg { width:22px }
+}
+@media (max-height:440px) and (orientation:landscape) {
+  .lobby-header { grid-area:1/2; justify-content:center }
+  .profile,.record { display:none }
+  .game-logo { grid-area:1/1/3; align-self:center; font-size:min(11dvh,6.5vw); margin:0 0 5px }
+  .game-logo small { display:none }
+  .lobby { grid-template-rows:40px minmax(0,1fr) auto }
+  .showcase { padding:0; min-height:0 }
+  .guardians button > svg:first-child { width:10dvh }
+  .lobby-options { grid-row:3; align-self:end }
+}
+@media (max-width:350px) {
+  .profile small { display:none }
+  .profile span { white-space:nowrap }
+}
+@media (min-height:651px) and (min-width:701px) and (orientation:landscape) {
+  .lobby { grid-template-rows:auto 1.55fr auto 1fr }
+  .game-logo { margin-top:1dvh }
 }

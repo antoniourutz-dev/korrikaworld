@@ -182,9 +182,10 @@ export function createGuardianModel(
     hip.add(shoe);
 
     const sole = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.06, 0.44),
+      new THREE.CylinderGeometry(0.168, 0.155, 0.065, 16),
       matSole,
     );
+    sole.scale.z = 1.45;
     sole.position.set(0, -0.46, -0.05);
     hip.add(sole);
     return hip;
@@ -382,6 +383,7 @@ export function createGuardianModel(
     matFace,
   );
   headSphere.scale.set(1.06, 0.96, 0.98);
+  headSphere.position.z = -0.09;
   headSphere.castShadow = true;
   head.add(headSphere);
 
@@ -396,25 +398,25 @@ export function createGuardianModel(
 
   for (const sx of [-0.155, 0.155]) {
     const eye = new THREE.Mesh(eyeGeo, matDark);
-    eye.position.set(sx, 0.02, -0.37);
+    eye.position.set(sx, 0.02, -0.46);
     eyesGroup.add(eye);
 
     const glint1 = new THREE.Mesh(glintBigGeo, matHighlight);
-    glint1.position.set(sx - 0.022, 0.048, -0.43);
+    glint1.position.set(sx - 0.022, 0.048, -0.52);
     eyesGroup.add(glint1);
 
     const glint2 = new THREE.Mesh(glintSmallGeo, matHighlight);
-    glint2.position.set(sx + 0.022, 0.0, -0.428);
+    glint2.position.set(sx + 0.022, 0.0, -0.518);
     eyesGroup.add(glint2);
 
     const brow = new THREE.Mesh(browGeo, matHood);
     brow.rotation.z = Math.PI / 2 + (sx < 0 ? 0.14 : -0.14);
-    brow.position.set(sx, 0.13, -0.37);
+    brow.position.set(sx, 0.13, -0.46);
     head.add(brow);
 
     const cheek = new THREE.Mesh(cheekGeo, matCheek);
     cheek.scale.set(1.35, 0.65, 0.45);
-    cheek.position.set(sx * 1.52, -0.065, -0.345);
+    cheek.position.set(sx * 1.52, -0.065, -0.435);
     head.add(cheek);
   }
 
@@ -423,7 +425,7 @@ export function createGuardianModel(
     matDark,
   );
   smile.rotation.z = Math.PI;
-  smile.position.set(0, -0.055, -0.395);
+  smile.position.set(0, -0.055, -0.505);
   head.add(smile);
 
   // Unlockable 3D Cosmetic: Gafas Turbo (sleek neon racing goggles resting on forehead)
@@ -445,11 +447,11 @@ export function createGuardianModel(
     });
     for (const gx of [-0.15, 0.15]) {
       const rim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.028, 8, 16), matTrim);
-      rim.position.set(gx, 0.18, -0.39);
+      rim.position.set(gx, 0.18, -0.46);
       head.add(rim);
       const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.04, 14), lensMat);
       lens.rotation.x = Math.PI / 2;
-      lens.position.set(gx, 0.18, -0.4);
+      lens.position.set(gx, 0.18, -0.47);
       head.add(lens);
     }
   }
@@ -506,7 +508,7 @@ export function createGuardianModel(
       new THREE.OctahedronGeometry(0.105, 0),
       matAccent,
     );
-    browGem.position.set(0, 0.24, -0.385);
+    browGem.position.set(0, 0.255, -0.407);
     head.add(browGem);
   } else if (guardianId === 'kimu') {
     const leafCap = new THREE.Mesh(
